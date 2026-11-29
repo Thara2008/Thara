@@ -775,6 +775,26 @@ const suite = `
       && fixturesHTML().indexOf('data-action="fixtures-undo-remove"') === -1
       && flash.indexOf('Restored all ' + fixtureTotalBeforeClear + ' fixtures.') !== -1);
 
+  const timedBeforeReset = fixtureScheduledInfo();
+  const keysBeforeReset = allMatches().map(m => m.key).sort().join(',');
+  const kickoffsBeforeReset = allMatches().map(m =>
+    m.key + ':' + (m.m.kickoff || '') + ':' + (m.m.kickoff2 || '')).sort().join('|');
+  click('fixtures-reset-times');
+  T('one-click reset clears every kickoff but keeps all fixtures and reports',
+    timedBeforeReset.fixtures > 0 && fixtureScheduledInfo().fixtures === 0
+      && allMatches().length === fixtureTotalBeforeClear
+      && allMatches().map(m => m.key).sort().join(',') === keysBeforeReset
+      && !!state.site.reports['sched:g:sm0']
+      && flash.indexOf('Cleared dates and times on ' + timedBeforeReset.fixtures + ' fixtures.') !== -1);
+  T('undo reset button appears after clearing times',
+    fixturesHTML().indexOf('data-action="fixtures-undo-time-reset"') !== -1);
+  click('fixtures-undo-time-reset');
+  T('undo restores every kickoff exactly',
+    allMatches().map(m => m.key + ':' + (m.m.kickoff || '') + ':' + (m.m.kickoff2 || '')).sort().join('|') === kickoffsBeforeReset
+      && fixtureTimeResetUndo === null
+      && fixturesHTML().indexOf('data-action="fixtures-undo-time-reset"') === -1
+      && flash.indexOf('Restored dates and times on ' + timedBeforeReset.fixtures + ' fixtures.') !== -1);
+
   const wasUnlocked = unlocked;
   unlocked = false;
   const visitorFixtures = fixturesHTML();
@@ -784,6 +804,8 @@ const suite = `
       && visitorFixtures.indexOf('schedulerDayScope-0-0') === -1
       && visitorFixtures.indexOf('fixture-scheduler-generate') === -1
       && visitorFixtures.indexOf('scheduler-scope-toggle') === -1
+      && visitorFixtures.indexOf('fixtures-reset-times') === -1
+      && visitorFixtures.indexOf('fixtures-undo-time-reset') === -1
       && visitorFixtures.indexOf('fixtures-remove-all') === -1
       && visitorFixtures.indexOf('fixtures-undo-remove') === -1
       && visitorFixtures.indexOf('Apply schedule') === -1);

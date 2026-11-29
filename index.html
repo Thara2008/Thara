@@ -9,10 +9,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=2.7.0-scope-dropdown">
+<link rel="stylesheet" href="styles.css?v=2.8.0-time-reset">
 
 </head>
-<body data-app-build="2.7.0-scope-dropdown">
+<body data-app-build="2.8.0-time-reset">
 <div id="app"></div>
 <script>
 'use strict';
@@ -218,6 +218,7 @@ let schedulerOpenScopeDay = null;
 /* One-click fixture removal is saved immediately, but undo stays in memory
    until the page is reloaded or another bulk remove replaces the snapshot. */
 let fixtureClearUndo = null;
+let fixtureTimeResetUndo = null;
 
 /* ================= SITE / ROUTING HELPERS ================= */
 const HONOUR_DEFAULTS = [
@@ -2207,13 +2208,82 @@ function fixturesUndoRemove(){
   render();
   return true;
 }
+function fixtureScheduledInfo(){
+  const out = { fixtures: 0, times: 0 };
+  allMatches().forEach(meta => {
+    const k1 = meta.m.kickoff || '';
+    const k2 = meta.m.kickoff2 || '';
+    if (k1 || k2){ out.fixtures++; if (k1) out.times++; if (k2) out.times++; }
+  });
+  return out;
+}
+function fixtureTimeSnapshot(){
+  const entries = [];
+  allMatches().forEach(meta => {
+    const k1 = meta.m.kickoff || '', k2 = meta.m.kickoff2 || '';
+    if (k1 || k2) entries.push({
+      tId: String(meta.t.id), kind: meta.kind, mid: String(meta.m.id),
+      kickoff: k1, kickoff2: k2
+    });
+  });
+  return entries;
+}
+function fixtureEntryMatch(entry){
+  const t = findTournament(entry.tId);
+  if (!t) return null;
+  if (entry.kind === 'k'){
+    const ko = t.knockouts;
+    if (!ko || !Array.isArray(ko.rounds)) return null;
+    for (let i = 0; i < ko.rounds.length; i++){
+      const round = ko.rounds[i];
+      if (!Array.isArray(round)) continue;
+      const m = round.find(x => String(x.id) === entry.mid);
+      if (m) return m;
+    }
+    return null;
+  }
+  return (t.matches || []).find(x => String(x.id) === entry.mid) || null;
+}
+function fixturesResetTimes(){
+  if (!unlocked) return false;
+  const info = fixtureScheduledInfo();
+  if (!info.fixtures){ flash = '⚠️ No fixture dates or times to reset.'; render(); return false; }
+  fixtureTimeResetUndo = { count: info.fixtures, entries: fixtureTimeSnapshot() };
+  allMatches().forEach(meta => {
+    meta.m.kickoff = '';
+    if (Object.prototype.hasOwnProperty.call(meta.m, 'kickoff2')) meta.m.kickoff2 = '';
+  });
+  fixtureSchedulerDraft = null; schedulerOpenScopeDay = null;
+  flash = '🗓️ Cleared dates and times on ' + info.fixtures + ' fixtures. Undo is available on this page.';
+  save('Reset all ' + info.fixtures + ' fixture times');
+  render();
+  return true;
+}
+function fixturesUndoTimeReset(){
+  if (!unlocked || !fixtureTimeResetUndo) return false;
+  const snap = fixtureTimeResetUndo;
+  snap.entries.forEach(entry => {
+    const m = fixtureEntryMatch(entry);
+    if (!m) return;
+    m.kickoff = entry.kickoff || '';
+    if (Object.prototype.hasOwnProperty.call(m, 'kickoff2') || entry.kickoff2) m.kickoff2 = entry.kickoff2 || '';
+  });
+  fixtureTimeResetUndo = null;
+  flash = '↩️ Restored dates and times on ' + snap.count + ' fixtures.';
+  save('Restored all ' + snap.count + ' fixture times');
+  render();
+  return true;
+}
 function fixtureBulkHTML(){
   if (!unlocked) return '';
   const count = fixtureCountAll();
+  const timed = fixtureScheduledInfo().fixtures;
   return '<div class="fixture-bulk">'
-    + '<div class="section-title small-title">🧹 Remove / restore fixtures <small>one click, with undo</small></div>'
-    + '<p class="hint">Removes every group match, knockout tie and match report. Tournaments, groups, teams and registrations stay.</p>'
+    + '<div class="section-title small-title">🧹 Reset / remove fixtures <small>one click, with undo</small></div>'
+    + '<p class="hint">Reset clears every kickoff date and time but keeps all fixtures. Remove deletes every group match, knockout tie and match report. Tournaments, groups, teams and registrations stay.</p>'
     + '<div class="wizard-actions scheduler-actions">'
+    + '<button type="button" class="btn ghost" data-action="fixtures-reset-times"' + (timed ? '' : ' disabled') + '>Reset all times</button>'
+    + (fixtureTimeResetUndo ? '<button type="button" class="btn primary" data-action="fixtures-undo-time-reset">Undo reset</button>' : '')
     + '<button type="button" class="btn danger" data-action="fixtures-remove-all"' + (count ? '' : ' disabled') + '>Remove all fixtures</button>'
     + (fixtureClearUndo ? '<button type="button" class="btn primary" data-action="fixtures-undo-remove">Undo remove</button>' : '')
     + '</div></div>';
@@ -7091,6 +7161,14 @@ function handle(action, elId, el){
       flash = iso ? '🗓️ Kickoff saved — ' + localDateTime(iso) + ' in your local time.' : '🗓️ Kickoff time cleared for this fixture.';
       logMsg = 'Set kickoff: ' + meta.home + ' vs ' + meta.away;
       break;
+    }
+    case 'fixtures-reset-times': {
+      if (!unlocked) return;
+      fixturesResetTimes(); return;
+    }
+    case 'fixtures-undo-time-reset': {
+      if (!unlocked) return;
+      fixturesUndoTimeReset(); return;
     }
     case 'scheduler-scope-toggle': {
       if (!unlocked) return;

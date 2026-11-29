@@ -314,6 +314,7 @@ function runFeatures(){
     T('fixture scheduler and bulk removal hidden from visitors',
       !has('id="schedulerFrom"') && !has('data-action="scheduler-scope-toggle"')
         && !has('data-action="fixture-scheduler-generate"')
+        && !has('data-action="fixtures-reset-times"') && !has('data-action="fixtures-undo-time-reset"')
         && !has('data-action="fixtures-remove-all"') && !has('data-action="fixtures-undo-remove"')
         && !has('Apply schedule'));
   }
@@ -487,6 +488,23 @@ function runFeatures(){
         && state.site.reports['t1:g:m1'].report === 'Restored by undo'
         && !has('data-action="fixtures-undo-remove"')
         && adminMsgs.some(m => m === 'Restored all ' + removeCount + ' fixtures'));
+
+    T('admin sees one-click time reset', has('data-action="fixtures-reset-times"'));
+    const fixturesBeforeReset = allMatches().length;
+    const kickoffsBeforeReset = allMatches().map(m =>
+      m.key + ':' + (m.m.kickoff || '') + ':' + (m.m.kickoff2 || '')).sort().join('|');
+    const timedBeforeReset = fixtureScheduledInfo().fixtures;
+    handle('fixtures-reset-times');
+    T('one click clears every kickoff but keeps all fixtures',
+      timedBeforeReset > 0 && fixtureScheduledInfo().fixtures === 0
+        && allMatches().length === fixturesBeforeReset
+        && has('Undo reset') && has('data-action="fixtures-undo-time-reset"')
+        && adminMsgs.some(m => m === 'Reset all ' + timedBeforeReset + ' fixture times'));
+    handle('fixtures-undo-time-reset');
+    T('undo restores every kickoff exactly',
+      allMatches().map(m => m.key + ':' + (m.m.kickoff || '') + ':' + (m.m.kickoff2 || '')).sort().join('|') === kickoffsBeforeReset
+        && !has('data-action="fixtures-undo-time-reset"')
+        && adminMsgs.some(m => m === 'Restored all ' + timedBeforeReset + ' fixture times'));
 
     handle('news-new');
     fill('news-title', 'Admin test article');
