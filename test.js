@@ -575,7 +575,28 @@ const suite = `
     rt.knockouts.config.pending === false && rt.knockouts.rounds[0].length === 2);
   groupWizardOpen = false; groupWizardDraft = null;
 
-  console.log('\\n[14] Fixture scheduler: preview, fit warnings, two legs and persistence');
+  console.log('\\n[14] Fixture scheduler: per-day windows, groups, fit warnings and two legs');
+  const setupSchedulerDays = (from, to, rule) => {
+    fixtureSchedulerDraft = fixtureSchedulerBlank();
+    const d = fixtureSchedulerDraft;
+    d.from = from; d.to = to;
+    if (rule && rule.start){ d.start = rule.start; d.end = rule.end; }
+    fixtureSchedulerRebuildDays();
+    d.days.forEach((row, i) => {
+      const r = typeof rule === 'function' ? rule(i) : (rule || {});
+      row.start = r.start || d.start;
+      row.end = r.end || d.end;
+      row.scope = r.scope || 'all';
+      row.count = r.count == null ? fixtureSchedulerCandidates(row.scope).length : r.count;
+      setEl('schedulerDayStart-' + i, row.start);
+      setEl('schedulerDayEnd-' + i, row.end);
+      setEl('schedulerDayScope-' + i, row.scope);
+      setEl('schedulerDayCount-' + i, String(row.count));
+    });
+    setEl('schedulerFrom', from); setEl('schedulerTo', to);
+    setEl('schedulerStart', d.start); setEl('schedulerEnd', d.end);
+    return d;
+  };
   const sched = {
     id: 'sched', name: 'Scheduler Cup', createdAt: 3,
     groups: [{ id: 'sb', name: 'Group B', teams: ['s0','s1','s2','s3'].map((id, i) => ({ id: id, name: 'SB' + (i + 1), note: '' })) }],
@@ -585,23 +606,22 @@ const suite = `
     homeId: sched.groups[0].teams[i % 4].id, awayId: sched.groups[0].teams[(i + 1) % 4].id,
     homeGoals: null, awayGoals: null, kickoff: '' });
   state.tournaments.push(sched);
-  fixtureSchedulerDraft = fixtureSchedulerBlank();
-  setEl('schedulerFrom', '2030-12-03'); setEl('schedulerTo', '2030-12-05');
-  setEl('schedulerScope', 'g:sched|sb'); setEl('schedulerCount', '6');
+  setupSchedulerDays('2030-12-03', '2030-12-05', i => ({ scope: 'g:sched|sb', count: 2 }));
   T('scheduler defaults to every unscheduled fixture in the chosen group',
     fixtureSchedulerCandidates('g:sched|sb').length === 6);
   click('fixture-scheduler-generate');
   const sp = fixtureSchedulerDraft.preview;
   const mins = s => schedulerClockToMinutes(s);
-  const inWindow = sp && sp.rows.every(r => mins(r.start) >= schedulerClockToMinutes(DAILY_START)
-    && mins(r.end) <= schedulerClockToMinutes(DAILY_END) && mins(r.end) - mins(r.start) === GROUP_MATCH_MINUTES);
+  const inWindow = sp && sp.rows.every(r => mins(r.start) >= mins(DAILY_START)
+    && mins(r.end) <= mins(DAILY_END) && mins(r.end) - mins(r.start) === GROUP_MATCH_MINUTES);
   const rested = sp && sp.rows.every((r, i) => sp.rows.slice(i + 1).every(o => {
     if (r.date !== o.date) return true;
     const a1 = mins(r.end), b0 = mins(o.start), b1 = mins(o.end);
     return a1 + GAP_MINUTES <= b0 || b1 + GAP_MINUTES <= mins(r.start);
   }));
-  T('generate previews six fixtures inside the window without saving',
+  T('generate previews six fixtures across the chosen days without saving',
     !!sp && sp.rows.length === 6 && sp.scheduled === 6 && sp.writes.length === 6 && inWindow && rested
+      && new Set(sp.rows.map(r => r.date)).size === 3
       && sched.matches.every(m => !m.kickoff) && state.tournaments.find(x => x.id === 'sched').matches.length === 6);
   const schedBefore = sched.matches.length;
   click('fixture-scheduler-apply');
@@ -623,14 +643,12 @@ const suite = `
     homeId: bulk.groups[0].teams[i % 4].id, awayId: bulk.groups[0].teams[(i + 1) % 4].id,
     homeGoals: null, awayGoals: null, kickoff: '' });
   state.tournaments.push(bulk);
-  fixtureSchedulerDraft = fixtureSchedulerBlank();
-  setEl('schedulerFrom', '2030-12-03'); setEl('schedulerTo', '2030-12-05');
-  setEl('schedulerScope', 'g:schedBulk|bg'); setEl('schedulerCount', '50');
+  setupSchedulerDays('2030-12-03', '2030-12-05', { scope: 'g:schedBulk|bg', count: 20 });
   click('fixture-scheduler-generate');
   const wp = fixtureSchedulerDraft.preview;
   T('a short date range warns instead of silently dropping fixtures',
     !!wp && wp.scheduled > 0 && wp.scheduled < 50
-      && new RegExp('^Only [0-9]+ of 50 fit between 3 Dec and 5 Dec[.] Extend the end date or reduce the number of matches[.]$').test(wp.warning)
+      && new RegExp('^Only [0-9]+ of 50 fit between 3 Dec and 5 Dec[.] Extend the end date, widen the day windows or reduce the match counts[.]$').test(wp.warning)
       && bulk.matches.every(m => !m.kickoff));
 
   const koTie = (id, h, a, mode) => ({ id: id, homeId: h, awayId: a,
@@ -645,9 +663,7 @@ const suite = `
       rounds: [[koTie('kt1', 's0', 's1', 'two'), koTie('kt2', 's2', 's3', 'single')]] }
   };
   state.tournaments.push(koT);
-  fixtureSchedulerDraft = fixtureSchedulerBlank();
-  setEl('schedulerFrom', '2030-12-03'); setEl('schedulerTo', '2030-12-05');
-  setEl('schedulerScope', 'k:schedKO|0'); setEl('schedulerCount', '2');
+  setupSchedulerDays('2030-12-03', '2030-12-05', { scope: 'k:schedKO|0', count: 2 });
   click('fixture-scheduler-generate');
   const kp = fixtureSchedulerDraft.preview;
   const legs = kp ? kp.rows.filter(r => r.leg) : [];
@@ -676,9 +692,7 @@ const suite = `
   };
   state.tournaments.push(occT);
   const fixedKickoff = occT.matches[0].kickoff;
-  fixtureSchedulerDraft = fixtureSchedulerBlank();
-  setEl('schedulerFrom', '2030-12-03'); setEl('schedulerTo', '2030-12-03');
-  setEl('schedulerScope', 'g:schedOcc|og'); setEl('schedulerCount', '2');
+  setupSchedulerDays('2030-12-03', '2030-12-03', { scope: 'g:schedOcc|og', count: 2 });
   click('fixture-scheduler-generate');
   const op = fixtureSchedulerDraft.preview;
   const firstNew = op ? Date.parse(localInputToIso('2030-12-03T' + op.rows[0].start)) : 0;
@@ -687,12 +701,35 @@ const suite = `
       && firstNew - Date.parse(fixedKickoff) >= GAP_MINUTES * 60000
       && op.rows.every(r => r.match.indexOf('vs') !== -1));
 
+  const perDay = {
+    id: 'schedPerDay', name: 'Per Day Cup', createdAt: 7, groups: [], matches: [], knockouts: null
+  };
+  [['pa', 'Group P'], ['pb', 'Group Q']].forEach(([gid, gname]) => {
+    perDay.groups.push({ id: gid, name: gname, teams: [0,1,2,3].map(i => ({ id: gid + i, name: gid.toUpperCase() + i, note: '' })) });
+    for (let i = 0; i < 3; i++) perDay.matches.push({ id: gid + 'm' + i, groupId: gid,
+      homeId: gid + (i % 4), awayId: gid + ((i + 1) % 4),
+      homeGoals: null, awayGoals: null, kickoff: '' });
+  });
+  state.tournaments.push(perDay);
+  const windows = [['18:00', '19:00'], ['20:00', '22:00'], ['09:00', '10:00']];
+  setupSchedulerDays('2031-01-01', '2031-01-03', i => ({
+    start: windows[i][0], end: windows[i][1],
+    scope: i === 1 ? 'g:schedPerDay|pb' : 'g:schedPerDay|pa', count: 1
+  }));
+  click('fixture-scheduler-generate');
+  const pp = fixtureSchedulerDraft.preview;
+  T('each day uses its own time window and group',
+    !!pp && pp.rows.length === 3
+      && pp.rows.every((r, i) => mins(r.start) >= mins(windows[i][0]) && mins(r.end) <= mins(windows[i][1]))
+      && pp.rows.map(r => r.scope).join(',') === 'Group P,Group Q,Group P');
+
   const wasUnlocked = unlocked;
   unlocked = false;
   const visitorFixtures = fixturesHTML();
   unlocked = wasUnlocked;
   T('visitors never see the fixture scheduler',
     visitorFixtures.indexOf('schedulerFrom') === -1
+      && visitorFixtures.indexOf('schedulerDayScope-0') === -1
       && visitorFixtures.indexOf('fixture-scheduler-generate') === -1
       && visitorFixtures.indexOf('Apply schedule') === -1);
   fixtureSchedulerDraft = null;

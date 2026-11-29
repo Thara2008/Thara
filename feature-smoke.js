@@ -312,7 +312,8 @@ function runFeatures(){
     has('data-action="open-match"') && has('data-id="t1:g:m1"') && has('data-id="t1:k:k1"'));
   if (!unlocked){
     T('fixture scheduler hidden from visitors',
-      !has('id="schedulerFrom"') && !has('data-action="fixture-scheduler-generate"') && !has('Apply schedule'));
+      !has('id="schedulerFrom"') && !has('id="schedulerDayScope-0"')
+        && !has('data-action="fixture-scheduler-generate"') && !has('Apply schedule'));
   }
   const ics = buildMatchICS(findMatchMeta('t1:g:m2'));
   T('calendar export contains a UTC event with both teams',
@@ -445,10 +446,14 @@ function runFeatures(){
     state.tournaments[0].matches.push({ id: 'mSched', groupId: 'ga', homeId: 'a1', awayId: 'b2',
       homeGoals: null, awayGoals: null, kickoff: '' });
     go('fixtures');
-    T('admin sees the fixture scheduler form',
-      has('id="schedulerFrom"') && has('id="schedulerScope"') && has('data-action="fixture-scheduler-generate"'));
-    fill('schedulerFrom', '2099-03-01'); fill('schedulerTo', '2099-03-03');
-    fill('schedulerScope', 'g:t1|ga'); fill('schedulerCount', '1');
+    T('admin sees the fixture scheduler form with per-day rows',
+      has('id="schedulerFrom"') && has('id="schedulerStart"') && has('id="schedulerDayScope-0"')
+        && has('data-action="fixture-scheduler-generate"'));
+    fixtureSchedulerDraft = fixtureSchedulerBlank();
+    fixtureSchedulerDraft.from = '2099-03-01'; fixtureSchedulerDraft.to = '2099-03-03';
+    fixtureSchedulerRebuildDays();
+    go('fixtures');
+    fill('schedulerDayScope-0', 'g:t1|ga'); fill('schedulerDayCount-0', '1');
     handle('fixture-scheduler-generate');
     T('generate previews a kickoff without saving it',
       fixtureSchedulerDraft.preview.rows.length === 1 && !findMatchMeta('t1:g:mSched').m.kickoff
