@@ -415,6 +415,21 @@ function runFeatures(){
   /* ---------- admin CRUD ---------- */
   if (unlocked) {
     go('home');
+    /* Head admin must be able to manage other admins from any page, not just League. */
+    T('head admin sees the Admins control on Home', has('data-action="admin-panel-open"'));
+    adminAccounts.users.push({ username: 'ui helper', display: 'UI Helper', role: 'admin',
+      salt: 'x', hash: 'x', algo: 'pbkdf2', sessionVersion: 1, createdAt: 1 });
+    handle('admin-panel-open');
+    T('Admins panel renders on Home with a Remove button for another admin',
+      adminPanelOpen === true && has('class="panel admin-panel"') &&
+      has('data-action="remove-admin" data-user="ui helper"'));
+    handle('remove-admin', null, { dataset: { user: 'ui helper' } });
+    T('clicking Remove removes the other admin',
+      !adminAccounts.users.some(u => u.username === 'ui helper'));
+    T('head admin row has no Remove button',
+      has('data-user="tharana is the goat"') &&
+      !has('data-action="remove-admin" data-user="tharana is the goat"'));
+    handle('admin-panel-open');
     handle('announce-edit');
     fill('announceText', 'Admin wrote a new notice');
     fill('announceStyle', 'warning');

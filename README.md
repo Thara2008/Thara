@@ -69,7 +69,8 @@ Every install starts with **one protected head admin**:
 - The head admin can change their own password in the **Change password** settings panel; the new
   password must be **at least 8 characters**.
 
-Head-only **Admins** panel (`👥 Admins` on the dashboard):
+Head-only **Admins** panel (`👥 Admins` in the header whenever the head admin is logged in —
+available on every page, not just the dashboard):
 
 - Add an admin with their own username + password, or **generate a one-time password** to share
   privately (shown once, never written to the activity feed).

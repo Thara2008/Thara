@@ -3785,11 +3785,9 @@ function dashboardHTML(){
         <button class="btn" data-action="export">⬇️ Export Backup</button>
         <button class="btn" data-action="import">⬆️ Import Backup</button>
         <button class="btn danger" data-action="reset-all">🗑️ Reset All Data</button>
-        ${isHeadAdmin() ? `<button class="btn" data-action="admin-panel-open">👥 Admins</button>` : ''}
         <button class="btn" data-action="password-panel-open">🔑 Change password</button>` : ''}
       <input type="file" id="importFile" accept=".json,application/json" style="display:none">
     </div>
-    ${unlocked && isHeadAdmin() && adminPanelOpen ? adminManagementHTML() : ''}
     ${unlocked && passwordPanelOpen ? passwordSettingsHTML() : ''}
     ${t.length === 0 ? `<div class="empty-box">No tournaments yet. ${unlocked ? 'Create your first tournament below!' : 'Login as admin to create one.'}</div>` : ''}
     <div class="cards">
@@ -6192,7 +6190,8 @@ function render(){
   else if (r === 'hall') main = hallHTML();
   else if (r === 'about') main = aboutHTML();
   else main = view.type === 'tournament' ? tournamentHTML(findTournament(view.id)) : dashboardHTML();
-  app.innerHTML = headerHTML() + announcementStripHTML() + main + registrationModalHTML();
+  app.innerHTML = headerHTML() + announcementStripHTML() + main + registrationModalHTML()
+    + (unlocked && isHeadAdmin() && adminPanelOpen ? adminManagementHTML() : '');
   afterRender();
 }
 function afterRender(){
@@ -6249,6 +6248,7 @@ const ACT_MSG = { // fallback phrases for actions that always mutate (cases over
 function accountAreaHTML(){
   if (unlocked){
     return `<span class="admin-badge">🛡️ <span class="admin-name">${esc(currentAdminName())}</span>${isHeadAdmin() ? ' <span class="head-badge">Head admin</span>' : ''}</span>
+            ${isHeadAdmin() ? `<button class="btn small admin-btn" data-action="admin-panel-open">👥 Admins</button>` : ''}
             <button class="btn ghost" data-action="logout">Log out</button>`;
   }
   if (loginOpen){
