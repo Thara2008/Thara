@@ -738,6 +738,16 @@ const suite = `
   T('a day opens a dropdown with one checkbox per group / round',
     schedulerOpenScopeDay === 0 && multiHTML.indexOf('id="schedulerScopeMenu-0"') !== -1
       && scopeBoxCount === schedulerScopeEntries().length && multiHTML.indexOf('schedulerDayScope-0-0') !== -1);
+  const paIndex = schedulerScopeEntries().findIndex(e => e.key === 'g:schedPerDay|pa');
+  const scopeEl = { getAttribute: n => n === 'data-day' ? '0' : n === 'data-scope-index' ? String(paIndex) : null };
+  handle('scheduler-scope-option', null, scopeEl);
+  T('tapping an option row toggles that group off',
+    fixtureSchedulerDraft.days[0].scopes.indexOf('g:schedPerDay|pa') === -1);
+  handle('scheduler-scope-option', null, scopeEl);
+  T('tapping it again toggles the group back on',
+    fixtureSchedulerDraft.days[0].scopes.indexOf('g:schedPerDay|pa') !== -1);
+  fixtureSchedulerDraft.days[0].count = 4;
+  setEl('schedulerDayCount-0', '4');
   click('scheduler-scope-close');
   T('the group dropdown closes again', schedulerOpenScopeDay === null);
   click('fixture-scheduler-generate');

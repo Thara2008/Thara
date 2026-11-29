@@ -9,10 +9,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=2.8.0-time-reset">
+<link rel="stylesheet" href="styles.css?v=2.9.0-scope-tap">
 
 </head>
-<body data-app-build="2.8.0-time-reset">
+<body data-app-build="2.9.0-scope-tap">
 <div id="app"></div>
 <script>
 'use strict';
@@ -1882,7 +1882,8 @@ function schedulerScopeChecklistHTML(dayIndex, selected){
   if (!entries.length) return '<span class="hint">No groups or rounds yet.</span>';
   return entries.map((e, i) => {
     const id = 'schedulerDayScope-' + dayIndex + '-' + i;
-    return '<label class="scheduler-scope-check" for="' + esc(id) + '">'
+    return '<label class="scheduler-scope-check" for="' + esc(id) + '"'
+      + ' data-action="scheduler-scope-option" data-day="' + dayIndex + '" data-scope-index="' + i + '">'
       + '<input type="checkbox" id="' + esc(id) + '" name="schedulerDayScope-' + dayIndex
       + '" value="' + esc(e.key) + '"' + (chosen.indexOf(e.key) !== -1 ? ' checked' : '') + '>'
       + '<span>' + esc(e.label) + '</span></label>';
@@ -7169,6 +7170,28 @@ function handle(action, elId, el){
     case 'fixtures-undo-time-reset': {
       if (!unlocked) return;
       fixturesUndoTimeReset(); return;
+    }
+    case 'scheduler-scope-option': {
+      if (!unlocked) return;
+      const day = Number(el.getAttribute('data-day'));
+      const opt = Number(el.getAttribute('data-scope-index'));
+      const box = document.getElementById('schedulerDayScope-' + day + '-' + opt);
+      if (!box) return;
+      box.checked = !box.checked;
+      const d = fixtureSchedulerDraft || (fixtureSchedulerDraft = fixtureSchedulerBlank());
+      const row = d.days && d.days[day];
+      if (row){
+        const picked = [];
+        schedulerScopeEntries().forEach((option, j) => {
+          const b = document.getElementById('schedulerDayScope-' + day + '-' + j);
+          if (b && b.checked) picked.push(option.key);
+        });
+        row.scopes = picked;
+        row.count = fixtureSchedulerCandidates(row.scopes).length;
+      }
+      d.preview = null; d.error = '';
+      schedulerOpenScopeDay = day;
+      render(); return;
     }
     case 'scheduler-scope-toggle': {
       if (!unlocked) return;
