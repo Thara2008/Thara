@@ -132,9 +132,9 @@ Storage details:
 - On the **Fixtures** tab, press **Add fixtures**. The planner shows a single form — there is no
   generated list of possible fixtures and no recommendation wizard.
 - Pick a **Group**, enter **Matches for this group** (1–30), then press **＋ Add group matches**.
-  That many **empty** rows appear (`— select home —` / `— select away —`). The admin chooses every
-  team; nothing is pre-filled or pre-selected. Rows can be added for several groups and are shown
-  under each group name with a match count.
+  That many rows appear with **auto-filled, editable** home/away pairs from a round-robin of that
+  group — there is no separate match-picker list. Swap any Home or Away pick before applying. Rows
+  can be added for several groups and are shown under each group name with a match count.
 - Each row has an optional local-time kickoff and a **×** button. An incomplete row is highlighted
   and skipped. A pairing that is already saved in the same group — or repeated in the batch — shows
   **Already scheduled** and is skipped until **Allow rematch** is ticked.

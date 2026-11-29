@@ -449,18 +449,20 @@ function runFeatures(){
     fill('fpNewGroup', 't1|ga');
     fill('fpNewCount', '3');
     handle('fixtures-planner-add-group');
-    T('choosing a group and 3 matches creates exactly 3 EMPTY rows',
+    T('choosing a group and 3 matches auto-fills exactly 3 editable rows',
       fixturePlannerDraft.newGroups.length === 1 &&
       fixturePlannerDraft.newGroups[0].rows.length === 3 &&
-      fixturePlannerDraft.newGroups[0].rows.every(r => r.homeId === '' && r.awayId === '' &&
-        r.kickoff === '' && r.allowRematch === false) &&
-      count('— select home —') === 3 && count('— select away —') === 3 &&
-      has('0 fixtures ready · 3 need attention'));
+      fixturePlannerDraft.newGroups[0].rows.every(r => r.homeId && r.awayId &&
+        r.homeId !== r.awayId && r.kickoff === '' && r.allowRematch === false) &&
+      has('data-fp-field="0:0:home"') && has('data-fp-field="0:2:away"') &&
+      !has('data-fp-match') && has('1 fixtures ready · 2 need attention') &&
+      has('Already scheduled'));
     const fpRows = fixturePlannerDraft.newGroups[0].rows;
     fpRows[0].homeId = 'a2'; fpRows[0].awayId = 'b2';
     fpRows[1].homeId = 'a2'; fpRows[1].awayId = 'b1';
+    fpRows[2].homeId = ''; fpRows[2].awayId = '';
     render();
-    T('two chosen rows are ready and the untouched row is flagged',
+    T('edited pairs are ready and the cleared row is flagged',
       has('2 fixtures ready · 1 need attention') && has('needs-attention') &&
       has('data-fp-field="0:2:home"') && has('data-fp-field="0:2:away"'));
     const fpBefore = state.tournaments[0].matches.length;

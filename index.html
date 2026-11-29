@@ -204,8 +204,8 @@ let groupWizardTimer = null;
 let groupWizardDragId = '';
 let groupWizardPickId = '';
 
-/* Fixture Planner (admin only): the admin builds every fixture explicitly.
-   No auto-generated pairs, no recommendations, nothing saved until Apply. */
+/* Fixture Planner (admin only): selecting a group auto-fills editable fixture
+   rows, with no separate match-picker list. Nothing is saved until Apply. */
 let fixturePlannerOpen = false;
 let fixturePlannerDraft = null;
 let fixturePlannerError = '';
@@ -1783,6 +1783,26 @@ function fixturePlannerBlockGroup(block){
 }
 /* A pairing is the same fixture whichever side is home, so compare sorted ids. */
 function fixturePlannerPairKey(a, b){ return [String(a), String(b)].sort().join('|'); }
+/* Auto-fill editable rows from a round-robin of the selected group. Each unique
+   pairing comes first; only after they are exhausted do rematches appear. */
+function fixturePlannerPairCycle(teams, count){
+  const pairs = [];
+  for (let i = 0; i < teams.length; i++){
+    for (let j = i + 1; j < teams.length; j++) pairs.push({ homeId: teams[i].id, awayId: teams[j].id });
+  }
+  if (!pairs.length) return [];
+  const rows = [];
+  for (let i = 0; i < count; i++){
+    const pair = pairs[i % pairs.length];
+    const flip = Math.floor(i / pairs.length) % 2 === 1;
+    rows.push({
+      homeId: flip ? pair.awayId : pair.homeId,
+      awayId: flip ? pair.homeId : pair.awayId,
+      kickoff: '', allowRematch: false
+    });
+  }
+  return rows;
+}
 function fixturePlannerSavedPairs(t, g){
   const out = new Set();
   (t && Array.isArray(t.matches) ? t.matches : []).forEach(m => {
@@ -1856,8 +1876,7 @@ function fixturePlannerAddGroup(){
   const teams = picked.g.teams || [];
   if (teams.length < 2){ fixturePlannerError = 'Add at least two teams to this group first.'; render(); return false; }
   const count = Math.max(1, Math.min(30, Number(d.newCount) || 1));
-  const rows = [];
-  for (let i = 0; i < count; i++) rows.push({ homeId: '', awayId: '', kickoff: '', allowRematch: false });
+  const rows = fixturePlannerPairCycle(teams, count);
   d.newGroups.push({ tournamentId: picked.t.id, groupId: picked.g.id, count, rows });
   fixturePlannerError = '';
   render();
@@ -1938,7 +1957,7 @@ function fixturePlannerBuilderHTML(d){
     </div>`;
   }).join('');
   return `<div class="fixture-plan-builder">
-    <div class="section-title small-title">Add new group fixtures <small>you choose every team · nothing is pre-filled</small></div>
+    <div class="section-title small-title">Add new group fixtures <small>auto-filled pairs · edit any team</small></div>
     <div class="fixture-plan-builder-form">
       <label class="wizard-label">Group
         <select id="fpNewGroup" data-fp-new-group>${options}</select>
@@ -1948,7 +1967,7 @@ function fixturePlannerBuilderHTML(d){
       </label>
       <button type="button" class="btn" data-action="fixtures-planner-add-group">＋ Add group matches</button>
     </div>
-    ${blocks || '<p class="hint">No fixtures staged yet. Choose a group, enter how many matches, then add them — every Home and Away pick is yours.</p>'}
+    ${blocks || '<p class="hint">No fixtures staged yet. Choose a group, enter how many matches, then add them — the pairs are filled in for you and every Home or Away pick can be changed.</p>'}
     ${(d.newGroups || []).length ? `<div class="fp-summary ${summary.attention ? 'has-attention' : 'all-ready'}">${summary.ready} fixtures ready · ${summary.attention} need attention</div>` : ''}
     <div class="wizard-actions fp-builder-actions">
       ${(d.newGroups || []).length ? `<button type="button" class="btn ghost" data-action="fixtures-planner-clear-all">Clear all</button>` : ''}
@@ -1979,7 +1998,7 @@ function fixturePlannerHTML(){
   return `<section class="panel fixture-planner">
     <div class="wizard-head">
       <div><div class="section-title">🗓️ Fixture Planner <small>admin only · nothing is saved until Apply</small></div>
-      <p class="hint">You choose every fixture. Add empty rows for a group, fill in the pairs you want, then apply — nothing is generated or pre-selected.</p></div>
+      <p class="hint">Pick a group and the planner fills editable fixture rows for you — no match-picker list, nothing saved until Apply.</p></div>
       <button type="button" class="btn ghost small" data-action="fixtures-planner-close">Close</button>
     </div>
     ${fixturePlannerError ? `<div class="wizard-error">⚠️ ${esc(fixturePlannerError)}</div>` : ''}
@@ -2041,7 +2060,7 @@ function fixturesHTML(){
     ${flashHTML()}
     ${unlocked ? `
     <div class="wizard-launch fixture-planner-launch">
-      <div><strong>🗓️ Fixture Planner</strong><small>Add only the group fixtures you choose — pick the teams yourself, review, then apply. Existing fixtures stay untouched.</small></div>
+      <div><strong>🗓️ Fixture Planner</strong><small>Pick a group and get editable fixture rows — review, change any team, then apply only what you want. Existing fixtures stay untouched.</small></div>
       <button type="button" class="btn primary small" data-action="fixtures-planner-open">${fixturePlannerOpen ? 'Planner open' : 'Add fixtures'}</button>
     </div>
     ${fixturePlannerHTML()}

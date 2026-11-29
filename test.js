@@ -575,7 +575,7 @@ const suite = `
     rt.knockouts.config.pending === false && rt.knockouts.rounds[0].length === 2);
   groupWizardOpen = false; groupWizardDraft = null;
 
-  console.log('\\n[14] Fixture Planner: explicit rows, validation, apply');
+  console.log('\\n[14] Fixture Planner: auto-filled editable rows, validation, apply');
   const fpNewT = {
     id: 'fpnew', name: 'Planner Groups', createdAt: 2,
     groups: [{ id: 'ng', name: 'Group N', teams: ['n0','n1','n2','n3'].map((id, i) => ({ id, name: 'NG' + (i + 1), note: '' })) }],
@@ -585,13 +585,15 @@ const suite = `
   fixturePlannerOpen = true;
   fixturePlannerDraft = fixturePlannerBlank();
   setEl('fpNewGroup', 'fpnew|ng'); setEl('fpNewCount', '3');
-  T('adding three matches stages exactly three EMPTY rows',
+  T('selecting a group and adding 3 auto-fills 3 editable rows',
     fixturePlannerAddGroup() === true && fixturePlannerDraft.newGroups.length === 1 &&
     fixturePlannerDraft.newGroups[0].rows.length === 3 &&
-    fixturePlannerDraft.newGroups[0].rows.every(r => r.homeId === '' && r.awayId === '' &&
-      r.kickoff === '' && r.allowRematch === false));
+    fixturePlannerDraft.newGroups[0].rows.every(r => r.homeId && r.awayId &&
+      r.homeId !== r.awayId && r.kickoff === '' && r.allowRematch === false) &&
+    new Set(fixturePlannerDraft.newGroups[0].rows
+      .map(r => fixturePlannerPairKey(r.homeId, r.awayId))).size === 3);
   const builderHTML = fixturePlannerBuilderHTML(fixturePlannerDraft);
-  T('planner renders only the form and placeholders — no checkbox wall, badges or plans',
+  T('planner renders only the form — no match-picker list, badges or plans',
     builderHTML.indexOf('Group N · 3 matches') !== -1 && builderHTML.indexOf('Planner Groups') !== -1 &&
     builderHTML.indexOf('— select home —') !== -1 &&
     builderHTML.indexOf('— select away —') !== -1 &&
@@ -605,24 +607,22 @@ const suite = `
     plannerHTML.indexOf('wizard-steps') === -1 &&
     plannerHTML.indexOf('Already scheduled (' + upcomingMatches().length + ')') !== -1 &&
     plannerHTML.indexOf('data-action="fixtures-planner-delete"') !== -1);
-  T('summary counts staged rows that need attention',
-    fixturePlannerSummary(fixturePlannerDraft).ready === 0 &&
-    fixturePlannerSummary(fixturePlannerDraft).attention === 3 &&
-    builderHTML.indexOf('0 fixtures ready · 3 need attention') !== -1);
-  fixturePlannerDraft.newGroups[0].rows[0].homeId = 'n0';
-  fixturePlannerDraft.newGroups[0].rows[0].awayId = 'n1';
-  fixturePlannerDraft.newGroups[0].rows[1].homeId = 'n2';
-  fixturePlannerDraft.newGroups[0].rows[1].awayId = 'n3';
-  T('two filled rows are ready and the empty row is flagged',
+  T('auto-filled rows are ready to apply',
+    fixturePlannerSummary(fixturePlannerDraft).ready === 3 &&
+    fixturePlannerSummary(fixturePlannerDraft).attention === 0 &&
+    builderHTML.indexOf('3 fixtures ready · 0 need attention') !== -1);
+  fixturePlannerDraft.newGroups[0].rows[2].homeId = '';
+  fixturePlannerDraft.newGroups[0].rows[2].awayId = '';
+  T('clearing a pair flags that row while the other two stay ready',
     fixturePlannerSummary(fixturePlannerDraft).ready === 2 &&
     fixturePlannerSummary(fixturePlannerDraft).attention === 1 &&
     fixturePlannerBuilderHTML(fixturePlannerDraft).indexOf('needs-attention') !== -1);
-  T('apply saves exactly the two chosen fixtures',
+  T('apply saves exactly the two ready fixtures',
     fixturePlannerApply() === true && fpNewT.matches.length === 2 &&
     fpNewT.matches.every(m => m.groupId === 'ng' && m.homeGoals == null && m.awayGoals == null && !m.kickoff) &&
     fpNewT.matches.some(m => m.homeId === 'n0' && m.awayId === 'n1') &&
-    fpNewT.matches.some(m => m.homeId === 'n2' && m.awayId === 'n3'));
-  T('applied rows are cleared but the empty row stays flagged and unsaved',
+    fpNewT.matches.some(m => m.homeId === 'n0' && m.awayId === 'n2'));
+  T('applied rows are cleared but the cleared row stays flagged and unsaved',
     fixturePlannerOpen === true && fixturePlannerDraft.newGroups.length === 1 &&
     fixturePlannerDraft.newGroups[0].rows.length === 1 &&
     fixturePlannerSummary(fixturePlannerDraft).attention === 1);
