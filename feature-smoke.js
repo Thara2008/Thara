@@ -311,7 +311,8 @@ function runFeatures(){
   T('fixtures page links every result to a match report',
     has('data-action="open-match"') && has('data-id="t1:g:m1"') && has('data-id="t1:k:k1"'));
   if (!unlocked){
-    T('fixtures planner hidden from visitors', !has('data-action="fixtures-planner-open"'));
+    T('fixture scheduler hidden from visitors',
+      !has('id="schedulerFrom"') && !has('data-action="fixture-scheduler-generate"') && !has('Apply schedule'));
   }
   const ics = buildMatchICS(findMatchMeta('t1:g:m2'));
   T('calendar export contains a UTC event with both teams',
@@ -440,81 +441,23 @@ function runFeatures(){
     T('signed-in admin sees the change feed', has('Recent changes'));
 
     go('fixtures');
-    T('admin fixtures planner launch is available', has('Fixture Planner') && has('data-action="fixtures-planner-open"'));
-    handle('fixtures-planner-open');
-    T('planner opens with the form only — no window steps, checkbox wall, badges or plans',
-      fixturePlannerOpen === true && has('id="fpNewGroup"') && has('id="fpNewCount"') &&
-      has('data-action="fixtures-planner-add-group"') && !has('id="fpStart"') &&
-      !has('data-fp-match') && !has('>New<') && !has('Balanced evenings') && !has('Recommended'));
-    fill('fpNewGroup', 't1|ga');
-    fill('fpNewCount', '3');
-    handle('fixtures-planner-add-group');
-    T('choosing a group and 3 matches auto-fills exactly 3 editable rows',
-      fixturePlannerDraft.newGroups.length === 1 &&
-      fixturePlannerDraft.newGroups[0].rows.length === 3 &&
-      fixturePlannerDraft.newGroups[0].rows.every(r => r.homeId && r.awayId &&
-        r.homeId !== r.awayId && r.kickoff === '' && r.allowRematch === false) &&
-      has('data-fp-field="0:0:home"') && has('data-fp-field="0:2:away"') &&
-      !has('data-fp-match') && has('1 fixtures ready · 2 need attention') &&
-      has('Already scheduled'));
-    const fpRows = fixturePlannerDraft.newGroups[0].rows;
-    fpRows[0].homeId = 'a2'; fpRows[0].awayId = 'b2';
-    fpRows[1].homeId = 'a2'; fpRows[1].awayId = 'b1';
-    fpRows[2].homeId = ''; fpRows[2].awayId = '';
-    render();
-    T('edited pairs are ready and the cleared row is flagged',
-      has('2 fixtures ready · 1 need attention') && has('needs-attention') &&
-      has('data-fp-field="0:2:home"') && has('data-fp-field="0:2:away"'));
-    const fpBefore = state.tournaments[0].matches.length;
-    handle('fixtures-planner-apply');
-    T('Apply saves only the two chosen fixtures and keeps the planner open',
-      fixturePlannerOpen === true && state.tournaments[0].matches.length === fpBefore + 2 &&
-      state.tournaments[0].matches.some(m => m.homeId === 'a2' && m.awayId === 'b2') &&
-      state.tournaments[0].matches.some(m => m.homeId === 'a2' && m.awayId === 'b1') &&
-      flash.indexOf('2 fixtures added.') !== -1 &&
-      fixturePlannerDraft.newGroups[0].rows.length === 1 &&
-      fixturePlannerSummary(fixturePlannerDraft).attention === 1);
-    fill('fpNewCount', '1');
-    handle('fixtures-planner-add-group');
-    const fpDup = fixturePlannerDraft.newGroups[fixturePlannerDraft.newGroups.length - 1].rows[0];
-    fpDup.homeId = 'a1'; fpDup.awayId = 'a2'; // already saved as m1
-    render();
-    T('an existing pairing shows Already scheduled and needs Allow rematch',
-      has('Already scheduled') && has('Allow rematch') &&
-      has('0 fixtures ready · 2 need attention') &&
-      fixturePlannerSummary(fixturePlannerDraft).ready === 0);
-    const fpBeforeDup = state.tournaments[0].matches.length;
-    handle('fixtures-planner-apply');
-    T('a blocked duplicate is never saved',
-      state.tournaments[0].matches.length === fpBeforeDup &&
-      fixturePlannerDraft.newGroups.length === 2);
-    fpDup.allowRematch = true;
-    handle('fixtures-planner-apply');
-    T('Allow rematch lets the admin save that pairing explicitly',
-      state.tournaments[0].matches.length === fpBeforeDup + 1);
-    render();
-    T('existing fixtures sit in a collapsed Already scheduled section',
-      has('<details class="fp-scheduled">') &&
-      has('Already scheduled (' + upcomingMatches().length + ')') &&
-      has('data-action="fixtures-planner-save-kickoff"') &&
-      has('data-action="fixtures-planner-delete"'));
-    const origQA = document.querySelectorAll;
-    document.querySelectorAll = sel => sel === '[data-fp-scheduled-kickoff]'
-      ? [{ getAttribute(){ return 't1:g:m2'; }, value: '2099-04-05T18:30' }]
-      : origQA(sel);
-    handle('fixtures-planner-save-kickoff', 't1:g:m2');
-    document.querySelectorAll = origQA;
-    T('planner edits an existing kickoff without changing the fixture',
-      findMatchMeta('t1:g:m2').m.kickoff === localInputToIso('2099-04-05T18:30'));
-    const fpNewMatch = state.tournaments[0].matches.find(m => m.homeId === 'a2' && m.awayId === 'b2');
-    const fpDelKey = matchKey(state.tournaments[0], fpNewMatch, 'g');
-    const fpBeforeDel = state.tournaments[0].matches.length;
-    handle('fixtures-planner-delete', fpDelKey);
-    T('planner deletes a scheduled fixture',
-      state.tournaments[0].matches.length === fpBeforeDel - 1 && !findMatchMeta(fpDelKey));
-    handle('fixtures-planner-clear-all');
-    T('Clear all drops the remaining unsaved rows', fixturePlannerDraft.newGroups.length === 0);
-    handle('fixtures-planner-close');
+    const schedBefore = state.tournaments[0].matches.length;
+    state.tournaments[0].matches.push({ id: 'mSched', groupId: 'ga', homeId: 'a1', awayId: 'b2',
+      homeGoals: null, awayGoals: null, kickoff: '' });
+    go('fixtures');
+    T('admin sees the fixture scheduler form',
+      has('id="schedulerFrom"') && has('id="schedulerScope"') && has('data-action="fixture-scheduler-generate"'));
+    fill('schedulerFrom', '2099-03-01'); fill('schedulerTo', '2099-03-03');
+    fill('schedulerScope', 'g:t1|ga'); fill('schedulerCount', '1');
+    handle('fixture-scheduler-generate');
+    T('generate previews a kickoff without saving it',
+      fixtureSchedulerDraft.preview.rows.length === 1 && !findMatchMeta('t1:g:mSched').m.kickoff
+        && has('Apply schedule') && has('<th>End</th>'));
+    handle('fixture-scheduler-apply');
+    T('apply saves the kickoff, shows a count and reports the save',
+      !!findMatchMeta('t1:g:mSched').m.kickoff && has('1 fixture scheduled.') && has('fixture-end')
+        && adminMsgs.some(m => m === 'Scheduled 1 fixture')
+        && state.tournaments[0].matches.length === schedBefore + 1);
     fill('kickoff-t1:g:m2', '2099-04-05T18:30');
     handle('save-kickoff', 't1:g:m2');
     T('admin kickoff save updates the match', !!findMatchMeta('t1:g:m2').m.kickoff);

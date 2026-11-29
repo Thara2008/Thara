@@ -13,7 +13,7 @@ with **per-admin accounts**, an **admin-only change feed**, and **real-time upda
 | 🏠 **Home** | Hero + season, announcement banner, next fixtures, latest news, honours, open poll and Player of the Month |
 | 🏆 **League** | The full tournament manager — groups, tables, rankings, matches and knockouts |
 | 📝 **Reg** | Pick a tournament and register a team (Name, Username, UID); admins can hand sign-ups to the wizard |
-| 📅 **Fixtures** | Every upcoming tie and recorded result, kickoff times in the visitor's local time zone, `.ics` calendar downloads, match reports and an admin-only Fixture Planner |
+| 📅 **Fixtures** | Every upcoming tie and recorded result, kickoff times in the visitor's local time zone, `.ics` calendar downloads and match reports |
 | 📰 **News** | Club stories, match reports, announcements, transfers and interviews with categories, cover images and share links |
 | 🎮 **Fan Zone** | Predictions, one-vote MOTM, fantasy Team of the Week and public polls |
 | 👟 **Players** | Player profiles with XP, levels, automatic/manual badges and season stats |
@@ -128,21 +128,11 @@ Storage details:
   bracket with no groups or group fixtures. This needs a bracket-sized field (2, 4, 8, 16, 32 or 64
   teams); marked seeds get protected slots. **Use group stage instead** switches back at any time.
 
-### 🗓️ Fixture Planner (admin only)
-- On the **Fixtures** tab, press **Add fixtures**. The planner shows a single form — there is no
-  generated list of possible fixtures and no recommendation wizard.
-- Pick a **Group**, enter **Matches for this group** (1–30), then press **＋ Add group matches**.
-  That many rows appear with **auto-filled, editable** home/away pairs from a round-robin of that
-  group — there is no separate match-picker list. Swap any Home or Away pick before applying. Rows
-  can be added for several groups and are shown under each group name with a match count.
-- Each row has an optional local-time kickoff and a **×** button. An incomplete row is highlighted
-  and skipped. A pairing that is already saved in the same group — or repeated in the batch — shows
-  **Already scheduled** and is skipped until **Allow rematch** is ticked.
-- The summary reads `N fixtures ready · M need attention`. **Clear all** drops the unsaved rows.
-  Nothing is saved until **Apply N fixtures**; applying creates only the ready rows, clears them from
-  the staging area, and reports the count. Rows that need attention stay visible and unsaved.
-- Existing fixtures are never touched by Apply. They sit in a separate collapsed
-  **Already scheduled (N)** section where an admin can edit a kickoff time or delete a fixture.
+### 🗓️ Fixture scheduler (admin only)
+- On the **Fixtures** tab, admins can fill kickoff times in bulk without creating fixtures: choose a **From date**, **To date**, a **group**, **All groups** or a **knockout round**, and how many matches, then press **Generate schedule**.
+- The preview shows Match, Group or Round, Date, Start and End. Nothing is saved until **Apply schedule**; **Cancel** drops the preview. The success message reports how many fixtures were scheduled.
+- Kickoffs fill 18:00–23:00 local time with 5 minutes of rest between teams. Already scheduled fixtures keep their times and still occupy slots. Two-leg ties get both legs in order, preferably on different days. If everything cannot fit, the app reports how many of the requested fixtures fit and tells you to extend the date range or reduce the count.
+- Fixtures are never created, deleted, renamed or moved by the scheduler. End times are shown next to kickoffs in the fixtures list.
 
 ### World Cup–style groups
 - Every tournament starts with a **Group A**; add as many as needed (B, C, D, …) — auto-named.

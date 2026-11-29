@@ -9,16 +9,24 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=2.3.0-explicit-fixtures">
+<link rel="stylesheet" href="styles.css?v=2.4.0-fixture-scheduler">
 
 </head>
-<body data-app-build="2.3.0-explicit-fixtures">
+<body data-app-build="2.4.0-fixture-scheduler">
 <div id="app"></div>
 <script>
 'use strict';
 /* ================= CONSTANTS / STATE ================= */
 const LS_KEY = 'fcm_league_manager_v1';
 const LS_TAB_KEY = 'ceylonfc_tab_v1';
+/* Fixture scheduler (admin only): assign kickoff times only. Fixtures are
+   never created, deleted, renamed or moved by the scheduler. */
+const DAILY_START = "18:00";
+const DAILY_END = "23:00";
+const GROUP_MATCH_MINUTES = 15;
+const KNOCKOUT_LEG_MINUTES = 20;
+const GAP_MINUTES = 5;
+const PARALLEL_MATCHES = 1;
 /* Browser-only account store. This is deliberately separate from the public
  * league data so hashes never appear in /api/state, exports or match pages.
  * Browser-side checks can be bypassed by a determined local user; hosted mode
@@ -204,11 +212,8 @@ let groupWizardTimer = null;
 let groupWizardDragId = '';
 let groupWizardPickId = '';
 
-/* Fixture Planner (admin only): selecting a group auto-fills editable fixture
-   rows, with no separate match-picker list. Nothing is saved until Apply. */
-let fixturePlannerOpen = false;
-let fixturePlannerDraft = null;
-let fixturePlannerError = '';
+/* Fixture scheduler (admin only). The preview lives in memory until Apply. */
+let fixtureSchedulerDraft = null;
 
 /* ================= SITE / ROUTING HELPERS ================= */
 const HONOUR_DEFAULTS = [
@@ -1697,11 +1702,13 @@ function calendarButtonHTML(meta){
   return `<button type="button" class="btn small" data-action="add-calendar" data-id="${esc(meta.key)}">📅 Add to calendar</button>`;
 }
 function stripMatchHTML(meta){
-  const when = kickoffMs(meta.m) ? localDateTime(meta.m.kickoff) : 'Kickoff time TBC';
+  const start = kickoffMs(meta.m);
+  const when = start ? localDateTime(meta.m.kickoff) : 'Kickoff time TBC';
+  const end = start ? localTimeOnly(start + schedulerFixtureDuration(meta) * 60000) : '';
   return `<article class="strip-match">
     <div class="strip-meta"><span class="chip">${esc(meta.t.name)}</span><span class="event-round">${esc(meta.round)}</span></div>
     <div class="strip-teams"><strong>${esc(meta.home)}</strong><span class="fixture-vs">vs</span><strong>${esc(meta.away)}</strong></div>
-    <div class="strip-time ${kickoffMs(meta.m) ? '' : 'tbc'}">🕒 ${esc(when)}</div>
+    <div class="strip-time ${start ? '' : 'tbc'}">🕒 ${esc(when)}${end ? ' <span class="fixture-end">– ' + esc(end) + '</span>' : ''}</div>
     <div class="strip-actions">
       ${calendarButtonHTML(meta)}
       <button type="button" class="btn small" data-action="open-match" data-id="${esc(meta.key)}">Details</button>
@@ -1733,11 +1740,13 @@ function homeFixturesHTML(){
   </section>`;
 }
 function fixtureRowHTML(f){
-  const when = kickoffMs(f.m) ? localDateTime(f.m.kickoff) : 'Kickoff time TBC';
+  const start = kickoffMs(f.m);
+  const when = start ? localDateTime(f.m.kickoff) : 'Kickoff time TBC';
+  const end = start ? localTimeOnly(start + schedulerFixtureDuration(f) * 60000) : '';
   return `<div class="fixture-row">
     <div class="event-meta"><span class="chip">${esc(f.t.name)}</span><span class="event-round">${esc(f.round)}</span></div>
     <div class="fixture-teams"><span>${esc(f.home)}</span><span class="fixture-vs">vs</span><span>${esc(f.away)}</span></div>
-    <div class="fixture-when">🕒 ${esc(when)}</div>
+    <div class="fixture-when">🕒 ${esc(when)}${end ? ' <span class="fixture-end">– ' + esc(end) + '</span>' : ''}</div>
     <div class="event-actions">${calendarButtonHTML(f)}<button class="btn small" data-action="open-tournament" data-id="${esc(f.t.id)}">Open league</button></div>
   </div>`;
 }
@@ -1753,301 +1762,330 @@ function resultRowHTML(r){
   </div>`;
 }
 function kickoffEditorRowHTML(f){
+  const start = kickoffMs(f.m);
+  const end = start ? localTimeOnly(start + schedulerFixtureDuration(f) * 60000) : '';
   return `<div class="schedule-row">
-    <span class="schedule-teams">${esc(f.home)} <span class="fixture-vs">vs</span> ${esc(f.away)}<small>${esc(f.t.name)} · ${esc(f.round)}</small></span>
+    <span class="schedule-teams">${esc(f.home)} <span class="fixture-vs">vs</span> ${esc(f.away)}<small>${esc(f.t.name)} · ${esc(f.round)}${end ? ' · ends ' + esc(end) : ''}</small></span>
     <input type="datetime-local" id="kickoff-${esc(f.key)}" value="${esc(isoToLocalInput(f.m.kickoff))}">
     <button type="button" class="btn small" data-action="save-kickoff" data-id="${esc(f.key)}">Save time</button>
   </div>`;
 }
-/* ---------- Fixture Planner: admin builds every fixture, nothing is generated ---------- */
-function fixturePlannerBlank(){
-  const groups = fixturePlannerAllGroups();
-  return { newGroupPick: groups.length ? groups[0].key : '', newCount: 1, newGroups: [] };
+/* ---------- fixture scheduler: kickoff times for existing fixtures only ---------- */
+function schedulerPad(n){ return String(n).padStart(2, '0'); }
+function schedulerDateValue(d){
+  if (!d) return '';
+  return d.getFullYear() + '-' + schedulerPad(d.getMonth() + 1) + '-' + schedulerPad(d.getDate());
 }
-function fixturePlannerAllGroups(){
-  const out = [];
+function schedulerDefaultDates(){
+  const now = new Date();
+  const from = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const to = new Date(from); to.setDate(to.getDate() + 7);
+  return { from: schedulerDateValue(from), to: schedulerDateValue(to) };
+}
+function schedulerParseDate(v){
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || ''));
+  if (!m) return null;
+  const y = Number(m[1]), mo = Number(m[2]), da = Number(m[3]);
+  const d = new Date(y, mo - 1, da);
+  if (d.getFullYear() !== y || d.getMonth() !== mo - 1 || d.getDate() !== da) return null;
+  return d;
+}
+function schedulerDayLabel(v){
+  const d = schedulerParseDate(v);
+  if (!d) return String(v || '');
+  return d.getDate() + ' ' + d.toLocaleDateString(undefined, { month:'short' });
+}
+function schedulerClockToMinutes(clock){
+  const parts = String(clock || '').split(':');
+  const h = Number(parts[0]), m = Number(parts[1]);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return 0;
+  return h * 60 + m;
+}
+function schedulerClock(ts){
+  const d = new Date(ts);
+  return schedulerPad(d.getHours()) + ':' + schedulerPad(d.getMinutes());
+}
+function schedulerDayStart(dayKey, clock){
+  const d = schedulerParseDate(dayKey);
+  if (!d) return NaN;
+  const mins = schedulerClockToMinutes(clock);
+  d.setHours(Math.floor(mins / 60), mins % 60, 0, 0);
+  return d.getTime();
+}
+function schedulerDayList(from, to){
+  const a = schedulerParseDate(from), b = schedulerParseDate(to);
+  if (!a || !b || a.getTime() > b.getTime()) return null;
+  if ((b.getTime() - a.getTime()) / 86400000 > 365) return null;
+  const out = [], d = new Date(a);
+  while (d.getTime() <= b.getTime() && out.length < 366){
+    out.push(schedulerDateValue(d));
+    d.setDate(d.getDate() + 1);
+  }
+  return out;
+}
+function localTimeOnly(ts){
+  if (!Number.isFinite(ts)) return '';
+  try { return new Date(ts).toLocaleTimeString(undefined, { hour:'2-digit', minute:'2-digit' }); }
+  catch (e){ return ''; }
+}
+function schedulerFixtureDuration(meta){
+  return meta && meta.kind === 'k' ? KNOCKOUT_LEG_MINUTES : GROUP_MATCH_MINUTES;
+}
+function schedulerIsTwoLeg(meta){
+  return !!(meta && meta.kind === 'k' && (isTwoLeg(meta.m) || !!meta.m.kickoff2));
+}
+function schedulerScopeOptions(){
+  const options = ['<option value="all">All groups</option>'];
   state.tournaments.forEach(t => {
-    groupsOf(t).forEach(g => out.push({ key: String(t.id) + '|' + String(g.id), t, g }));
+    groupsOf(t).forEach(g => options.push('<option value="g:' + esc(t.id) + '|' + esc(g.id) + '">'
+      + esc(t.name) + ' · ' + esc(g.name) + '</option>'));
+    const ko = t.knockouts;
+    if (ko && Array.isArray(ko.rounds)) ko.rounds.forEach((round, ri) => {
+      if (Array.isArray(round) && round.length) options.push('<option value="k:' + esc(t.id) + '|' + ri + '">'
+        + esc(t.name) + ' · ' + esc(roundTitleFor(round.length)) + '</option>');
+    });
+  });
+  return options.join('');
+}
+function fixtureSchedulerCandidates(scope){
+  const raw = String(scope || 'all');
+  const parts = raw.split('|');
+  const head = parts[0] || '';
+  const kind = head.charAt(0);
+  const tid = head.slice(2);
+  return allMatches().filter(meta => {
+    if (meta.finished || !meta.homeId || !meta.awayId) return false;
+    const two = schedulerIsTwoLeg(meta);
+    if (two && meta.m.kickoff2 && !meta.m.kickoff) return false; // leg 1 cannot follow leg 2
+    if (meta.m.kickoff && (!two || meta.m.kickoff2)) return false;
+    if (raw === 'all') return meta.kind === 'g';
+    if (kind === 'g') return meta.kind === 'g' && String(meta.t.id) === tid && String(meta.m.groupId) === parts[1];
+    if (kind === 'k') return meta.kind === 'k' && String(meta.t.id) === tid && meta.roundIdx === Number(parts[1]);
+    return false;
+  });
+}
+function fixtureSchedulerBlank(){
+  const dates = schedulerDefaultDates();
+  return { from: dates.from, to: dates.to, scope: 'all', count: fixtureSchedulerCandidates('all').length,
+           preview: null, error: '' };
+}
+function schedulerOccupancy(){
+  const out = [];
+  allMatches().forEach(meta => {
+    const teams = new Set([meta.homeId, meta.awayId].filter(Boolean));
+    const dur = schedulerFixtureDuration(meta) * 60000;
+    [meta.m.kickoff, schedulerIsTwoLeg(meta) ? meta.m.kickoff2 : ''].forEach(iso => {
+      const start = Date.parse(iso || '');
+      if (Number.isFinite(start) && start > 0) out.push({ start: start, end: start + dur, teams: teams });
+    });
   });
   return out;
 }
-function fixturePlannerGroupByKey(key){
-  const parts = String(key || '').split('|');
-  const t = findTournament(parts[0]);
-  if (!t) return null;
-  const g = findGroup(t, parts.slice(1).join('|'));
-  return g ? { t, g } : null;
+function schedulerInterval(slot, teams){
+  return { start: slot.start, end: slot.end, teams: new Set(teams) };
 }
-function fixturePlannerBlockGroup(block){
-  return block ? fixturePlannerGroupByKey(String(block.tournamentId) + '|' + String(block.groupId)) : null;
-}
-/* A pairing is the same fixture whichever side is home, so compare sorted ids. */
-function fixturePlannerPairKey(a, b){ return [String(a), String(b)].sort().join('|'); }
-/* Auto-fill editable rows from a round-robin of the selected group. Each unique
-   pairing comes first; only after they are exhausted do rematches appear. */
-function fixturePlannerPairCycle(teams, count){
-  const pairs = [];
-  for (let i = 0; i < teams.length; i++){
-    for (let j = i + 1; j < teams.length; j++) pairs.push({ homeId: teams[i].id, awayId: teams[j].id });
+function schedulerSlotFree(start, end, teams, occupancy){
+  const gap = GAP_MINUTES * 60000;
+  let concurrent = 0;
+  for (let i = 0; i < occupancy.length; i++){
+    const b = occupancy[i];
+    // Keep a rest gap around every booked interval, even for different teams.
+    if (start >= b.end + gap || b.start >= end + gap) continue;
+    const shares = teams.some(id => b.teams.has(id));
+    if (shares) return false; // a team can never be in two places at once
+    concurrent++;
+    if (concurrent >= PARALLEL_MATCHES) return false;
   }
-  if (!pairs.length) return [];
-  const rows = [];
-  for (let i = 0; i < count; i++){
-    const pair = pairs[i % pairs.length];
-    const flip = Math.floor(i / pairs.length) % 2 === 1;
-    rows.push({
-      homeId: flip ? pair.awayId : pair.homeId,
-      awayId: flip ? pair.homeId : pair.awayId,
-      kickoff: '', allowRematch: false
-    });
-  }
-  return rows;
-}
-function fixturePlannerSavedPairs(t, g){
-  const out = new Set();
-  (t && Array.isArray(t.matches) ? t.matches : []).forEach(m => {
-    if (m && m.groupId === g.id && m.homeId && m.awayId) out.add(fixturePlannerPairKey(m.homeId, m.awayId));
-  });
-  return out;
-}
-function fixturePlannerBatchHasPair(d, bi, ri, pair, t, g){
-  let found = false;
-  (d.newGroups || []).forEach((block, b) => {
-    const picked = fixturePlannerBlockGroup(block);
-    if (!picked || picked.t.id !== t.id || picked.g.id !== g.id) return;
-    (block.rows || []).forEach((other, oi) => {
-      if (b === bi && oi === ri) return;
-      if (other && other.homeId && other.awayId && fixturePlannerPairKey(other.homeId, other.awayId) === pair) found = true;
-    });
-  });
-  return found;
-}
-function fixturePlannerRowStatus(d, bi, ri, row){
-  const block = d.newGroups[bi];
-  const picked = fixturePlannerBlockGroup(block);
-  const missing = !picked || !row || !row.homeId || !row.awayId || row.homeId === row.awayId;
-  let duplicate = false;
-  if (!missing && picked){
-    const pair = fixturePlannerPairKey(row.homeId, row.awayId);
-    duplicate = fixturePlannerSavedPairs(picked.t, picked.g).has(pair)
-      || fixturePlannerBatchHasPair(d, bi, ri, pair, picked.t, picked.g);
-  }
-  const badKickoff = !!(row && row.kickoff && !localInputToIso(row.kickoff));
-  const blocked = missing || badKickoff || (duplicate && !row.allowRematch);
-  return { missing: missing, duplicate: duplicate, badKickoff: badKickoff, blocked: blocked, ready: !blocked };
-}
-function fixturePlannerSummary(d){
-  let ready = 0, attention = 0, total = 0;
-  (d && Array.isArray(d.newGroups) ? d.newGroups : []).forEach((block, bi) => {
-    (block.rows || []).forEach((row, ri) => {
-      total++;
-      if (fixturePlannerRowStatus(d, bi, ri, row).ready) ready++; else attention++;
-    });
-  });
-  return { ready: ready, attention: attention, total: total };
-}
-function fixturePlannerCapture(){
-  const d = fixturePlannerDraft;
-  if (!d) return;
-  const get = id => { try { return document.getElementById(id); } catch (e){ return null; } };
-  const groupPick = get('fpNewGroup'); if (groupPick && groupPick.value) d.newGroupPick = groupPick.value;
-  const newCount = get('fpNewCount'); if (newCount) d.newCount = Math.max(1, Math.min(30, Number(newCount.value) || d.newCount || 1));
-  try {
-    const fields = document.querySelectorAll('[data-fp-field]') || [];
-    for (let i = 0; i < fields.length; i++){
-      const el = fields[i];
-      const spec = String(el && el.getAttribute ? el.getAttribute('data-fp-field') : '').split(':');
-      if (spec.length !== 3) continue;
-      const block = d.newGroups[Number(spec[0])];
-      const row = block && block.rows[Number(spec[1])];
-      if (!row) continue;
-      if (spec[2] === 'home' || spec[2] === 'away') row[spec[2]] = el.value || '';
-      else if (spec[2] === 'kickoff') row.kickoff = String(el.value || '').trim();
-      else if (spec[2] === 'rematch') row.allowRematch = !!el.checked;
-    }
-  } catch (e){ /* keep staged rows if the DOM is unavailable */ }
-}
-function fixturePlannerAddGroup(){
-  const d = fixturePlannerDraft;
-  if (!d) return false;
-  fixturePlannerCapture();
-  const picked = fixturePlannerGroupByKey(d.newGroupPick);
-  if (!picked){ fixturePlannerError = 'Choose a group before adding fixtures.'; render(); return false; }
-  const teams = picked.g.teams || [];
-  if (teams.length < 2){ fixturePlannerError = 'Add at least two teams to this group first.'; render(); return false; }
-  const count = Math.max(1, Math.min(30, Number(d.newCount) || 1));
-  const rows = fixturePlannerPairCycle(teams, count);
-  d.newGroups.push({ tournamentId: picked.t.id, groupId: picked.g.id, count, rows });
-  fixturePlannerError = '';
-  render();
   return true;
 }
-function fixturePlannerRemoveGroup(index){
-  const d = fixturePlannerDraft;
-  if (!d || !d.newGroups[index]) return;
-  fixturePlannerCapture();
-  d.newGroups.splice(index, 1);
-  fixturePlannerError = '';
-  render();
-}
-function fixturePlannerRemoveRow(spec){
-  const d = fixturePlannerDraft;
-  if (!d) return;
-  fixturePlannerCapture();
-  const parts = String(spec || '').split(':');
-  const bi = Number(parts[0]), ri = Number(parts[1]);
-  const block = d.newGroups[bi];
-  if (!block || !block.rows[ri]) return;
-  block.rows.splice(ri, 1);
-  if (!block.rows.length) d.newGroups.splice(bi, 1);
-  fixturePlannerError = '';
-  render();
-}
-function fixturePlannerClearAll(){
-  const d = fixturePlannerDraft;
-  if (!d) return;
-  d.newGroups = [];
-  fixturePlannerError = '';
-  render();
-}
-function fixturePlannerTeamSelect(label, bi, ri, field, teams, selected, placeholder){
-  return `<label>${label}
-    <select data-fp-field="${bi}:${ri}:${field}">
-      <option value="">${esc(placeholder)}</option>
-      ${(teams || []).map(team => `<option value="${esc(team.id)}" ${selected === team.id ? 'selected' : ''}>${esc(team.name)}</option>`).join('')}
-    </select>
-  </label>`;
-}
-function fixturePlannerBuilderHTML(d){
-  const groups = fixturePlannerAllGroups();
-  const options = groups.length
-    ? groups.map(x => `<option value="${esc(x.key)}" ${d.newGroupPick === x.key ? 'selected' : ''}>${esc(x.t.name)} · ${esc(x.g.name)}</option>`).join('')
-    : '<option value="">No groups yet — add teams in League first</option>';
-  const summary = fixturePlannerSummary(d);
-  const blocks = (d.newGroups || []).map((block, bi) => {
-    const picked = fixturePlannerBlockGroup(block);
-    if (!picked) return '';
-    const teams = picked.g.teams || [];
-    return `<div class="fp-block">
-      <div class="fp-block-head">
-        <strong>${esc(picked.g.name)} · ${(block.rows || []).length} match${(block.rows || []).length === 1 ? '' : 'es'}</strong>
-        <small>${esc(picked.t.name)}</small>
-        <button type="button" class="btn ghost small" data-action="fixtures-planner-remove-group" data-id="${bi}">Remove group</button>
-      </div>
-      <div class="fp-rows">${(block.rows || []).map((row, ri) => {
-        const st = fixturePlannerRowStatus(d, bi, ri, row);
-        return `<div class="fp-row ${st.blocked ? 'needs-attention' : ''}">
-          <span class="fp-row-no">#${ri + 1}</span>
-          <div class="fp-pair">
-            ${fixturePlannerTeamSelect('Home', bi, ri, 'home', teams, row.homeId, '— select home —')}
-            <span class="fp-vs">vs</span>
-            ${fixturePlannerTeamSelect('Away', bi, ri, 'away', teams, row.awayId, '— select away —')}
-          </div>
-          <label class="fp-kickoff">Kickoff (optional)
-            <input type="datetime-local" data-fp-field="${bi}:${ri}:kickoff" value="${esc(row.kickoff || '')}">
-          </label>
-          <button type="button" class="fp-remove" data-action="fixtures-planner-remove-row" data-id="${bi}:${ri}" aria-label="Remove row #${ri + 1}">×</button>
-          ${st.missing ? `<div class="fp-hint">Choose both teams — they must be different.</div>` : ''}
-          ${st.badKickoff ? `<div class="fp-warning">⚠️ Kickoff date and time are not valid.</div>` : ''}
-          ${st.duplicate ? `<div class="fp-warning"><span>⚠️ Already scheduled</span>
-            <label><input type="checkbox" data-fp-field="${bi}:${ri}:rematch" ${row.allowRematch ? 'checked' : ''}> Allow rematch</label>
-          </div>` : ''}
-        </div>`;
-      }).join('')}</div>
-    </div>`;
-  }).join('');
-  return `<div class="fixture-plan-builder">
-    <div class="section-title small-title">Add new group fixtures <small>auto-filled pairs · edit any team</small></div>
-    <div class="fixture-plan-builder-form">
-      <label class="wizard-label">Group
-        <select id="fpNewGroup" data-fp-new-group>${options}</select>
-      </label>
-      <label class="wizard-label">Matches for this group
-        <input id="fpNewCount" data-fp-new-count type="number" min="1" max="30" value="${num(d.newCount, 1, 30, 1)}">
-      </label>
-      <button type="button" class="btn" data-action="fixtures-planner-add-group">＋ Add group matches</button>
-    </div>
-    ${blocks || '<p class="hint">No fixtures staged yet. Choose a group, enter how many matches, then add them — the pairs are filled in for you and every Home or Away pick can be changed.</p>'}
-    ${(d.newGroups || []).length ? `<div class="fp-summary ${summary.attention ? 'has-attention' : 'all-ready'}">${summary.ready} fixtures ready · ${summary.attention} need attention</div>` : ''}
-    <div class="wizard-actions fp-builder-actions">
-      ${(d.newGroups || []).length ? `<button type="button" class="btn ghost" data-action="fixtures-planner-clear-all">Clear all</button>` : ''}
-      <button type="button" class="btn primary" data-action="fixtures-planner-apply" ${summary.ready ? '' : 'disabled'}>✅ Apply ${summary.ready} fixtures</button>
-    </div>
-  </div>`;
-}
-function fixturePlannerScheduledHTML(){
-  const list = upcomingMatches();
-  const rows = list.length ? list.map(f => `<div class="fp-scheduled-row">
-    <span class="fp-scheduled-teams">${esc(f.home)} <span class="fixture-vs">vs</span> ${esc(f.away)}
-      <small>${esc(f.t.name)} · ${esc(f.round)}</small>
-    </span>
-    <label class="fp-scheduled-time">Kickoff
-      <input type="datetime-local" data-fp-scheduled-kickoff="${esc(f.key)}" value="${esc(isoToLocalInput(f.m.kickoff))}">
-    </label>
-    <button type="button" class="btn small" data-action="fixtures-planner-save-kickoff" data-id="${esc(f.key)}">Save time</button>
-    <button type="button" class="btn danger small" data-action="fixtures-planner-delete" data-id="${esc(f.key)}">Delete</button>
-  </div>`).join('') : '<p class="hint">No fixtures have been scheduled yet.</p>';
-  return `<details class="fp-scheduled">
-    <summary>Already scheduled (${list.length})</summary>
-    <div class="fp-scheduled-list">${rows}</div>
-  </details>`;
-}
-function fixturePlannerHTML(){
-  if (!fixturePlannerOpen || !unlocked) return '';
-  const d = fixturePlannerDraft || (fixturePlannerDraft = fixturePlannerBlank());
-  return `<section class="panel fixture-planner">
-    <div class="wizard-head">
-      <div><div class="section-title">🗓️ Fixture Planner <small>admin only · nothing is saved until Apply</small></div>
-      <p class="hint">Pick a group and the planner fills editable fixture rows for you — no match-picker list, nothing saved until Apply.</p></div>
-      <button type="button" class="btn ghost small" data-action="fixtures-planner-close">Close</button>
-    </div>
-    ${fixturePlannerError ? `<div class="wizard-error">⚠️ ${esc(fixturePlannerError)}</div>` : ''}
-    <div class="wizard-body">
-      ${fixturePlannerBuilderHTML(d)}
-      ${fixturePlannerScheduledHTML()}
-    </div>
-  </section>`;
-}
-function fixturePlannerApply(){
-  const d = fixturePlannerDraft;
-  if (!d || !unlocked) return false;
-  fixturePlannerCapture();
-  const applied = [];
-  (d.newGroups || []).forEach((block, bi) => {
-    (block.rows || []).forEach((row, ri) => {
-      if (fixturePlannerRowStatus(d, bi, ri, row).ready) applied.push({ bi: bi, ri: ri, block: block, row: row });
-    });
-  });
-  if (!applied.length){
-    fixturePlannerError = 'Fill in at least one complete, non-duplicate fixture before applying.';
-    render(); return false;
+function schedulerFindSlot(dayKeys, durationMs, teams, occupancy, afterTs, afterDay){
+  const order = [];
+  if (Number.isInteger(afterDay)){
+    for (let i = afterDay + 1; i < dayKeys.length; i++) order.push(i);
+    for (let i = afterDay; i < dayKeys.length; i++) order.push(i); // same-day fallback
+  } else {
+    for (let i = 0; i < dayKeys.length; i++) order.push(i);
   }
-  let written = 0;
-  applied.forEach(item => {
-    const t = findTournament(item.block.tournamentId);
-    const g = t && findGroup(t, item.block.groupId);
-    if (!t || !g) return;
-    const kickoff = item.row.kickoff ? localInputToIso(item.row.kickoff) : '';
-    if (item.row.kickoff && !kickoff) return;
-    t.matches = Array.isArray(t.matches) ? t.matches : [];
-    t.matches.push(stripGroupLegs({ id: uid('m'), groupId: g.id,
-      homeId: item.row.homeId, awayId: item.row.awayId,
-      homeGoals: null, awayGoals: null, kickoff: kickoff }));
-    written++;
-  });
-  // Clear only the rows that were applied. Anything still needing attention stays
-  // visible, flagged, and unsaved so the admin can correct it and apply again.
-  applied.slice().sort((a, b) => (b.bi - a.bi) || (b.ri - a.ri)).forEach(item => {
-    d.newGroups[item.bi].rows.splice(item.ri, 1);
-    if (!d.newGroups[item.bi].rows.length) d.newGroups.splice(item.bi, 1);
-  });
-  const left = fixturePlannerSummary(d);
-  fixturePlannerError = '';
-  flash = '✅ ' + written + ' fixture' + (written === 1 ? '' : 's') + ' added.'
-    + (left.attention ? ' ' + left.attention + ' row' + (left.attention === 1 ? '' : 's') + ' still need attention and were not saved.' : '');
-  if (written) save('Added ' + written + ' fixtures with the Fixture Planner');
+  const step = Math.max(1, GAP_MINUTES) * 60000;
+  for (let oi = 0; oi < order.length; oi++){
+    const di = order[oi];
+    const from = schedulerDayStart(dayKeys[di], DAILY_START);
+    const to = schedulerDayStart(dayKeys[di], DAILY_END);
+    if (!Number.isFinite(from) || !Number.isFinite(to)) continue;
+    for (let ts = from; ts + durationMs <= to; ts += step){
+      if (afterTs && ts < afterTs) continue;
+      if (schedulerSlotFree(ts, ts + durationMs, teams, occupancy))
+        return { start: ts, end: ts + durationMs, dayIndex: di };
+    }
+  }
+  return null;
+}
+function schedulerDayIndex(ts, dayKeys){
+  return dayKeys.indexOf(schedulerDateValue(new Date(ts)));
+}
+function schedulerRow(meta, slot, leg, reversed){
+  const match = reversed ? (meta.away + ' vs ' + meta.home) : (meta.home + ' vs ' + meta.away);
+  return { match: match, leg: leg || '', scope: meta.round, date: schedulerDateValue(new Date(slot.start)),
+           start: schedulerClock(slot.start), end: schedulerClock(slot.end) };
+}
+function schedulerTwoLegResult(meta, teams, leg1, leg2, writeLeg1){
+  const rows = [], writes = [], intervals = [];
+  if (writeLeg1){
+    rows.push(schedulerRow(meta, leg1, 'Leg 1', false));
+    writes.push({ key: meta.key, prop: 'kickoff', iso: new Date(leg1.start).toISOString() });
+    intervals.push(schedulerInterval(leg1, teams));
+  }
+  rows.push(schedulerRow(meta, leg2, 'Leg 2', true));
+  writes.push({ key: meta.key, prop: 'kickoff2', iso: new Date(leg2.start).toISOString() });
+  intervals.push(schedulerInterval(leg2, teams));
+  return { rows: rows, writes: writes, intervals: intervals };
+}
+function schedulerPlaceFixture(meta, dayKeys, occupancy){
+  const teams = [meta.homeId, meta.awayId].filter(Boolean);
+  const dur = schedulerFixtureDuration(meta) * 60000;
+  const two = schedulerIsTwoLeg(meta);
+  const leg1Ts = Date.parse(meta.m.kickoff || '');
+  const leg2Ts = two ? Date.parse(meta.m.kickoff2 || '') : 0;
+  const hasLeg1 = Number.isFinite(leg1Ts) && leg1Ts > 0;
+  const hasLeg2 = Number.isFinite(leg2Ts) && leg2Ts > 0;
+  if (!two){
+    if (hasLeg1) return null;
+    const slot = schedulerFindSlot(dayKeys, dur, teams, occupancy, 0, null);
+    if (!slot) return null;
+    return { rows: [schedulerRow(meta, slot, '', false)],
+             writes: [{ key: meta.key, prop: 'kickoff', iso: new Date(slot.start).toISOString() }],
+             intervals: [schedulerInterval(slot, teams)] };
+  }
+  if (hasLeg1 && hasLeg2) return null;
+  if (!hasLeg1 && hasLeg2) return null; // never move an existing leg 2 ahead of leg 1
+  const rest = GAP_MINUTES * 60000;
+  if (hasLeg1){
+    const existing = { start: leg1Ts, end: leg1Ts + dur, dayIndex: schedulerDayIndex(leg1Ts, dayKeys) };
+    const idx = existing.dayIndex >= 0 ? existing.dayIndex : null;
+    const leg2 = schedulerFindSlot(dayKeys, dur, teams, occupancy, existing.end + rest, idx);
+    return leg2 ? schedulerTwoLegResult(meta, teams, existing, leg2, false) : null;
+  }
+  const step = Math.max(1, GAP_MINUTES) * 60000;
+  for (let di = 0; di < dayKeys.length; di++){
+    const from = schedulerDayStart(dayKeys[di], DAILY_START);
+    const to = schedulerDayStart(dayKeys[di], DAILY_END);
+    if (!Number.isFinite(from) || !Number.isFinite(to)) continue;
+    for (let ts = from; ts + dur <= to; ts += step){
+      const leg1 = { start: ts, end: ts + dur, dayIndex: di };
+      if (!schedulerSlotFree(leg1.start, leg1.end, teams, occupancy)) continue;
+      const withLeg1 = occupancy.concat([schedulerInterval(leg1, teams)]);
+      const leg2 = schedulerFindSlot(dayKeys, dur, teams, withLeg1, leg1.end + rest, di);
+      if (leg2) return schedulerTwoLegResult(meta, teams, leg1, leg2, true);
+    }
+  }
+  return null;
+}
+function fixtureSchedulerGenerate(){
+  const d = fixtureSchedulerDraft || (fixtureSchedulerDraft = fixtureSchedulerBlank());
+  if (!unlocked) return false;
+  d.error = '';
+  const get = id => { try { return document.getElementById(id); } catch (e){ return null; } };
+  const fromEl = get('schedulerFrom'), toEl = get('schedulerTo'), scopeEl = get('schedulerScope'), countEl = get('schedulerCount');
+  if (fromEl && typeof fromEl.value === 'string') d.from = fromEl.value.trim();
+  if (toEl && typeof toEl.value === 'string') d.to = toEl.value.trim();
+  if (scopeEl && typeof scopeEl.value === 'string') d.scope = scopeEl.value || 'all';
+  const candidates = fixtureSchedulerCandidates(d.scope);
+  const rawCount = countEl && countEl.value !== '' ? Number(countEl.value) : candidates.length;
+  d.count = Number.isFinite(rawCount) && rawCount > 0 ? Math.floor(rawCount) : candidates.length;
+  const days = schedulerDayList(d.from, d.to);
+  if (!days){ d.error = 'Choose a valid From date that is on or before To date.'; d.preview = null; render(); return false; }
+  const requested = Math.min(d.count, candidates.length);
+  if (!requested){
+    d.error = 'No unscheduled fixtures in that scope. Pick another group or knockout round.';
+    d.preview = null; render(); return false;
+  }
+  const occupancy = schedulerOccupancy();
+  const rows = [], writes = [];
+  let scheduled = 0;
+  for (let i = 0; i < candidates.length && scheduled < requested; i++){
+    const placed = schedulerPlaceFixture(candidates[i], days, occupancy);
+    if (!placed) continue;
+    rows.push.apply(rows, placed.rows);
+    writes.push.apply(writes, placed.writes);
+    placed.intervals.forEach(x => occupancy.push(x));
+    scheduled++;
+  }
+  d.preview = {
+    rows: rows, writes: writes, scheduled: scheduled, requested: requested,
+    warning: scheduled < requested
+      ? 'Only ' + scheduled + ' of ' + requested + ' fit between ' + schedulerDayLabel(d.from) + ' and '
+        + schedulerDayLabel(d.to) + '. Extend the end date or reduce the number of matches.'
+      : ''
+  };
   render();
-  return written > 0;
+  return scheduled > 0;
+}
+function fixtureSchedulerApply(){
+  const d = fixtureSchedulerDraft;
+  if (!d || !d.preview || !unlocked) return false;
+  const applied = new Set();
+  d.preview.writes.forEach(w => {
+    const meta = findMatchMeta(w.key);
+    if (!meta || !meta.m) return;
+    meta.m[w.prop] = w.iso;
+    applied.add(w.key);
+  });
+  const n = applied.size;
+  d.preview = null;
+  d.error = '';
+  d.count = fixtureSchedulerCandidates(d.scope).length;
+  if (n){
+    flash = '✅ ' + n + ' fixture' + (n === 1 ? '' : 's') + ' scheduled.';
+    save('Scheduled ' + n + ' fixture' + (n === 1 ? '' : 's'));
+  } else {
+    flash = '⚠️ Those kickoffs are no longer available. Generate a new schedule.';
+  }
+  render();
+  return n > 0;
+}
+function fixtureSchedulerCancel(){
+  const d = fixtureSchedulerDraft;
+  if (d){ d.preview = null; d.error = ''; }
+  render();
+}
+function fixtureSchedulerPreviewHTML(){
+  const d = fixtureSchedulerDraft;
+  if (!d || !d.preview) return '';
+  const p = d.preview;
+  const rows = p.rows.map(r => '<tr>'
+    + '<td>' + esc(r.match) + (r.leg ? '<small>' + esc(r.leg) + '</small>' : '') + '</td>'
+    + '<td>' + esc(r.scope) + '</td><td>' + esc(r.date) + '</td>'
+    + '<td>' + esc(r.start) + '</td><td>' + esc(r.end) + '</td></tr>').join('');
+  return '<div class="scheduler-preview">'
+    + '<div class="section-title small-title">Preview <small>' + p.scheduled + ' of ' + p.requested + ' fit</small></div>'
+    + (p.warning ? '<div class="scheduler-warning">⚠️ ' + esc(p.warning) + '</div>' : '')
+    + '<div class="scheduler-table-wrap"><table class="table scheduler-table">'
+    + '<thead><tr><th>Match</th><th>Group or Round</th><th>Date</th><th>Start</th><th>End</th></tr></thead>'
+    + '<tbody>' + rows + '</tbody></table></div>'
+    + '<div class="wizard-actions scheduler-actions">'
+    + '<button type="button" class="btn ghost" data-action="fixture-scheduler-cancel">Cancel</button>'
+    + '<button type="button" class="btn primary" data-action="fixture-scheduler-apply"' + (p.scheduled ? '' : ' disabled') + '>Apply schedule</button>'
+    + '</div><p class="hint">Nothing is saved until you press Apply schedule.</p></div>';
+}
+function fixtureSchedulerHTML(){
+  if (!unlocked) return '';
+  const d = fixtureSchedulerDraft || (fixtureSchedulerDraft = fixtureSchedulerBlank());
+  const total = fixtureSchedulerCandidates(d.scope).length;
+  const value = d.count > 0 ? d.count : Math.max(1, total);
+  return '<div class="scheduler-builder">'
+    + '<div class="section-title small-title">🗓️ Schedule kickoff times <small>existing fixtures only · nothing saved until Apply</small></div>'
+    + '<p class="hint">Fill ' + esc(DAILY_START) + '–' + esc(DAILY_END) + ' local time with ' + GAP_MINUTES
+    + ' minute rest between teams. Two-leg ties get both legs in order.</p>'
+    + '<div class="scheduler-form">'
+    + '<label class="wizard-label">From date<input type="date" id="schedulerFrom" value="' + esc(d.from) + '"></label>'
+    + '<label class="wizard-label">To date<input type="date" id="schedulerTo" value="' + esc(d.to) + '"></label>'
+    + '<label class="wizard-label">Group / round<select id="schedulerScope">' + schedulerScopeOptions() + '</select></label>'
+    + '<label class="wizard-label">Matches<input type="number" id="schedulerCount" min="1" max="' + Math.max(1, total)
+    + '" value="' + num(value, 1, Math.max(1, total), 1) + '"></label>'
+    + '<button type="button" class="btn" data-action="fixture-scheduler-generate">Generate schedule</button>'
+    + '</div>'
+    + (d.error ? '<div class="wizard-error">⚠️ ' + esc(d.error) + '</div>' : '')
+    + fixtureSchedulerPreviewHTML() + '</div>';
 }
 function fixturesHTML(){
   const fixtures = upcomingMatches();
@@ -2058,14 +2096,10 @@ function fixturesHTML(){
       <p class="hint">Every matchday across Ceylon FC — kickoff times in your local time zone, plus a report for every finished match.</p>
     </div>
     ${flashHTML()}
-    ${unlocked ? `
-    <div class="wizard-launch fixture-planner-launch">
-      <div><strong>🗓️ Fixture Planner</strong><small>Pick a group and get editable fixture rows — review, change any team, then apply only what you want. Existing fixtures stay untouched.</small></div>
-      <button type="button" class="btn primary small" data-action="fixtures-planner-open">${fixturePlannerOpen ? 'Planner open' : 'Add fixtures'}</button>
-    </div>
-    ${fixturePlannerHTML()}
-    <section class="panel">
-      <div class="section-title">🗓️ Set kickoff times <small>needed for predictions, calendars and countdowns · or let the planner do it in bulk</small></div>
+    ${unlocked ? `<section class="panel">
+      <div class="section-title">🗓️ Set kickoff times <small>needed for predictions, calendars and countdowns</small></div>
+      ${fixtureSchedulerHTML()}
+      <div class="section-title small-title">Individual kickoffs <small>edit one fixture at a time</small></div>
       ${fixtures.length ? `<div class="schedule-list">${fixtures.map(kickoffEditorRowHTML).join('')}</div>`
         : `<div class="empty-box compact">No upcoming fixtures to schedule. Create a knockout bracket in the League tab first.</div>`}
     </section>` : ''}
@@ -6873,6 +6907,18 @@ function handle(action, elId, el){
       logMsg = 'Set kickoff: ' + meta.home + ' vs ' + meta.away;
       break;
     }
+    case 'fixture-scheduler-generate': {
+      if (!unlocked) return;
+      fixtureSchedulerGenerate(); return;
+    }
+    case 'fixture-scheduler-apply': {
+      if (!unlocked) return;
+      fixtureSchedulerApply(); return;
+    }
+    case 'fixture-scheduler-cancel': {
+      if (!unlocked) return;
+      fixtureSchedulerCancel(); return;
+    }
     case 'go-home': view = { type:'dashboard' }; tab = 'table'; editingMatchId = null;
       route = 'league'; routeTouched = true; rememberRoute('league');
       break;
@@ -7274,71 +7320,6 @@ function handle(action, elId, el){
       flash = '🗑️ All registrations cleared.';
       logMsg = 'Admin cleared tournament registrations';
       break;
-    }
-    case 'fixtures-planner-open': {
-      if (!unlocked) break;
-      fixturePlannerOpen = true;
-      fixturePlannerDraft = fixturePlannerBlank(); fixturePlannerError = '';
-      break;
-    }
-    case 'fixtures-planner-close': {
-      fixturePlannerOpen = false; fixturePlannerDraft = null; fixturePlannerError = '';
-      break;
-    }
-    case 'fixtures-planner-add-group': {
-      if (unlocked) fixturePlannerAddGroup(); return;
-    }
-    case 'fixtures-planner-remove-group': {
-      if (unlocked) fixturePlannerRemoveGroup(Number(elId)); return;
-    }
-    case 'fixtures-planner-remove-row': {
-      if (unlocked) fixturePlannerRemoveRow(elId); return;
-    }
-    case 'fixtures-planner-clear-all': {
-      if (unlocked) fixturePlannerClearAll(); return;
-    }
-    case 'fixtures-planner-save-kickoff': {
-      if (!unlocked) return;
-      const meta = findMatchMeta(elId);
-      if (!meta){ flash = '⚠️ That fixture could not be found. Refresh and try again.'; break; }
-      let input = null;
-      try {
-        const fields = document.querySelectorAll('[data-fp-scheduled-kickoff]') || [];
-        for (let i = 0; i < fields.length; i++){
-          if (fields[i].getAttribute('data-fp-scheduled-kickoff') === elId){ input = fields[i]; break; }
-        }
-      } catch (e){ /* DOM may be unavailable in tests */ }
-      const raw = input && typeof input.value === 'string' ? input.value.trim() : '';
-      const iso = raw ? localInputToIso(raw) : '';
-      if (raw && !iso){ flash = '⚠️ That kickoff time is not valid. Pick a date and time, then save again.'; break; }
-      meta.m.kickoff = iso;
-      flash = iso ? '🗓️ Kickoff saved — ' + localDateTime(iso) + ' in your local time.' : '🗓️ Kickoff time cleared.';
-      save('Updated kickoff for ' + meta.home + ' vs ' + meta.away);
-      break;
-    }
-    case 'fixtures-planner-delete': {
-      if (!unlocked) return;
-      const meta = findMatchMeta(elId);
-      if (!meta){ flash = '⚠️ That fixture could not be found. Refresh and try again.'; break; }
-      if (typeof confirm === 'function' && !confirm('Delete ' + meta.home + ' vs ' + meta.away + '? This cannot be undone.')) break;
-      if (meta.kind === 'g'){
-        meta.t.matches = (meta.t.matches || []).filter(x => x.id !== meta.m.id);
-        stripGroupLegs(meta.m);
-      } else {
-        const ko = meta.t.knockouts;
-        if (ko && Array.isArray(ko.rounds)){
-          for (let ri = 0; ri < ko.rounds.length; ri++){
-            const idx = (ko.rounds[ri] || []).findIndex(x => x.id === meta.m.id);
-            if (idx !== -1){ ko.rounds[ri].splice(idx, 1); break; }
-          }
-        }
-      }
-      flash = '🗑️ Fixture deleted — ' + meta.home + ' vs ' + meta.away + '.';
-      save('Deleted fixture: ' + meta.home + ' vs ' + meta.away);
-      break;
-    }
-    case 'fixtures-planner-apply': {
-      if (unlocked) fixturePlannerApply(); return;
     }
     case 'wizard-import-registrations':
       wizardImportRegistrations(t); return;
@@ -7951,24 +7932,20 @@ document.addEventListener('change', e => {
     const moveId = el.getAttribute('data-wizard-move');
     if (moveId){ groupWizardMove(moveId, Number(el.value)); return; }
   }
-  if (el && el.getAttribute && el.getAttribute('data-fp-new-group') != null && fixturePlannerDraft){
-    fixturePlannerDraft.newGroupPick = el.value || ''; fixturePlannerError = ''; return;
+  if (el && el.id === 'schedulerScope'){
+    const d = fixtureSchedulerDraft || (fixtureSchedulerDraft = fixtureSchedulerBlank());
+    d.scope = el.value || 'all';
+    d.count = fixtureSchedulerCandidates(d.scope).length;
+    d.preview = null; d.error = ''; render(); return;
   }
-  if (el && el.getAttribute && el.getAttribute('data-fp-new-count') != null && fixturePlannerDraft){
-    fixturePlannerDraft.newCount = Math.max(1, Math.min(30, Number(el.value) || 1)); fixturePlannerError = ''; return;
+  if (el && (el.id === 'schedulerFrom' || el.id === 'schedulerTo')){
+    const d = fixtureSchedulerDraft || (fixtureSchedulerDraft = fixtureSchedulerBlank());
+    if (el.id === 'schedulerFrom') d.from = el.value || d.from; else d.to = el.value || d.to;
+    d.preview = null; d.error = ''; render(); return;
   }
-  if (el && el.getAttribute && el.getAttribute('data-fp-field') != null && fixturePlannerDraft && unlocked){
-    fixturePlannerCapture();
-    const spec = String(el.getAttribute('data-fp-field') || '').split(':');
-    const block = fixturePlannerDraft.newGroups[Number(spec[0])];
-    const row = block && block.rows[Number(spec[1])];
-    if (row){
-      if (spec[2] === 'home' || spec[2] === 'away') row[spec[2]] = el.value || '';
-      else if (spec[2] === 'kickoff') row.kickoff = String(el.value || '').trim();
-      else if (spec[2] === 'rematch') row.allowRematch = !!el.checked;
-      fixturePlannerError = ''; render();
-    }
-    return;
+  if (el && el.id === 'schedulerCount'){
+    const d = fixtureSchedulerDraft || (fixtureSchedulerDraft = fixtureSchedulerBlank());
+    d.count = Math.max(0, Number(el.value) || 0); d.preview = null; d.error = ''; render(); return;
   }
   if (el && el.id === 'fixtureTeamFilter'){ fixtureTeamFilter = el.value || ''; render(); return; }
   if (el && el.hasAttribute && el.hasAttribute('data-fantasy-round')){ fantasyRoundKey = el.value || ''; fantasyEditing = false; fantasyError = ''; render(); return; }

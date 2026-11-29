@@ -575,118 +575,127 @@ const suite = `
     rt.knockouts.config.pending === false && rt.knockouts.rounds[0].length === 2);
   groupWizardOpen = false; groupWizardDraft = null;
 
-  console.log('\\n[14] Fixture Planner: auto-filled editable rows, validation, apply');
-  const fpNewT = {
-    id: 'fpnew', name: 'Planner Groups', createdAt: 2,
-    groups: [{ id: 'ng', name: 'Group N', teams: ['n0','n1','n2','n3'].map((id, i) => ({ id, name: 'NG' + (i + 1), note: '' })) }],
+  console.log('\\n[14] Fixture scheduler: preview, fit warnings, two legs and persistence');
+  const sched = {
+    id: 'sched', name: 'Scheduler Cup', createdAt: 3,
+    groups: [{ id: 'sb', name: 'Group B', teams: ['s0','s1','s2','s3'].map((id, i) => ({ id: id, name: 'SB' + (i + 1), note: '' })) }],
     matches: [], knockouts: null
   };
-  state.tournaments.push(fpNewT);
-  fixturePlannerOpen = true;
-  fixturePlannerDraft = fixturePlannerBlank();
-  setEl('fpNewGroup', 'fpnew|ng'); setEl('fpNewCount', '3');
-  T('selecting a group and adding 3 auto-fills 3 editable rows',
-    fixturePlannerAddGroup() === true && fixturePlannerDraft.newGroups.length === 1 &&
-    fixturePlannerDraft.newGroups[0].rows.length === 3 &&
-    fixturePlannerDraft.newGroups[0].rows.every(r => r.homeId && r.awayId &&
-      r.homeId !== r.awayId && r.kickoff === '' && r.allowRematch === false) &&
-    new Set(fixturePlannerDraft.newGroups[0].rows
-      .map(r => fixturePlannerPairKey(r.homeId, r.awayId))).size === 3);
-  const builderHTML = fixturePlannerBuilderHTML(fixturePlannerDraft);
-  T('planner renders only the form — no match-picker list, badges or plans',
-    builderHTML.indexOf('Group N · 3 matches') !== -1 && builderHTML.indexOf('Planner Groups') !== -1 &&
-    builderHTML.indexOf('— select home —') !== -1 &&
-    builderHTML.indexOf('— select away —') !== -1 &&
-    builderHTML.indexOf('data-fp-field="0:0:home"') !== -1 &&
-    builderHTML.indexOf('data-fp-field="0:2:away"') !== -1 &&
-    builderHTML.indexOf('data-fp-match') === -1 && builderHTML.indexOf('>New<') === -1 &&
-    builderHTML.indexOf('Balanced evenings') === -1 && builderHTML.indexOf('Apply these kickoff times') === -1);
-  const plannerHTML = fixturePlannerHTML();
-  T('planner has no wizard steps and keeps existing fixtures in a collapsed section',
-    plannerHTML.indexOf('fixtures-planner-next') === -1 &&
-    plannerHTML.indexOf('wizard-steps') === -1 &&
-    plannerHTML.indexOf('Already scheduled (' + upcomingMatches().length + ')') !== -1 &&
-    plannerHTML.indexOf('data-action="fixtures-planner-delete"') !== -1);
-  T('auto-filled rows are ready to apply',
-    fixturePlannerSummary(fixturePlannerDraft).ready === 3 &&
-    fixturePlannerSummary(fixturePlannerDraft).attention === 0 &&
-    builderHTML.indexOf('3 fixtures ready · 0 need attention') !== -1);
-  fixturePlannerDraft.newGroups[0].rows[2].homeId = '';
-  fixturePlannerDraft.newGroups[0].rows[2].awayId = '';
-  T('clearing a pair flags that row while the other two stay ready',
-    fixturePlannerSummary(fixturePlannerDraft).ready === 2 &&
-    fixturePlannerSummary(fixturePlannerDraft).attention === 1 &&
-    fixturePlannerBuilderHTML(fixturePlannerDraft).indexOf('needs-attention') !== -1);
-  T('apply saves exactly the two ready fixtures',
-    fixturePlannerApply() === true && fpNewT.matches.length === 2 &&
-    fpNewT.matches.every(m => m.groupId === 'ng' && m.homeGoals == null && m.awayGoals == null && !m.kickoff) &&
-    fpNewT.matches.some(m => m.homeId === 'n0' && m.awayId === 'n1') &&
-    fpNewT.matches.some(m => m.homeId === 'n0' && m.awayId === 'n2'));
-  T('applied rows are cleared but the cleared row stays flagged and unsaved',
-    fixturePlannerOpen === true && fixturePlannerDraft.newGroups.length === 1 &&
-    fixturePlannerDraft.newGroups[0].rows.length === 1 &&
-    fixturePlannerSummary(fixturePlannerDraft).attention === 1);
-  const reloaded = load();
-  T('a reload shows only the two saved fixtures, with no duplicates',
-    reloaded && reloaded.tournaments.find(x => x.id === 'fpnew').matches.length === 2 &&
-    new Set(reloaded.tournaments.find(x => x.id === 'fpnew').matches
-      .map(m => fixturePlannerPairKey(m.homeId, m.awayId))).size === 2);
-  state = reloaded;
+  for (let i = 0; i < 6; i++) sched.matches.push({ id: 'sm' + i, groupId: 'sb',
+    homeId: sched.groups[0].teams[i % 4].id, awayId: sched.groups[0].teams[(i + 1) % 4].id,
+    homeGoals: null, awayGoals: null, kickoff: '' });
+  state.tournaments.push(sched);
+  fixtureSchedulerDraft = fixtureSchedulerBlank();
+  setEl('schedulerFrom', '2030-12-03'); setEl('schedulerTo', '2030-12-05');
+  setEl('schedulerScope', 'g:sched|sb'); setEl('schedulerCount', '6');
+  T('scheduler defaults to every unscheduled fixture in the chosen group',
+    fixtureSchedulerCandidates('g:sched|sb').length === 6);
+  click('fixture-scheduler-generate');
+  const sp = fixtureSchedulerDraft.preview;
+  const mins = s => schedulerClockToMinutes(s);
+  const inWindow = sp && sp.rows.every(r => mins(r.start) >= schedulerClockToMinutes(DAILY_START)
+    && mins(r.end) <= schedulerClockToMinutes(DAILY_END) && mins(r.end) - mins(r.start) === GROUP_MATCH_MINUTES);
+  const rested = sp && sp.rows.every((r, i) => sp.rows.slice(i + 1).every(o => {
+    if (r.date !== o.date) return true;
+    const a1 = mins(r.end), b0 = mins(o.start), b1 = mins(o.end);
+    return a1 + GAP_MINUTES <= b0 || b1 + GAP_MINUTES <= mins(r.start);
+  }));
+  T('generate previews six fixtures inside the window without saving',
+    !!sp && sp.rows.length === 6 && sp.scheduled === 6 && sp.writes.length === 6 && inWindow && rested
+      && sched.matches.every(m => !m.kickoff) && state.tournaments.find(x => x.id === 'sched').matches.length === 6);
+  const schedBefore = sched.matches.length;
+  click('fixture-scheduler-apply');
+  T('applying saves kickoffs in the existing shape without creating fixtures',
+    sched.matches.filter(m => !!m.kickoff).length === 6 && sched.matches.length === schedBefore
+      && flash.indexOf('6 fixtures scheduled.') !== -1 && fixtureSchedulerDraft.preview === null);
+  const reloadedSched = load();
+  const schedReloaded = reloadedSched && reloadedSched.tournaments.find(x => x.id === 'sched');
+  T('scheduled kickoffs survive a reload with no extra fixtures',
+    !!schedReloaded && schedReloaded.matches.length === 6 && schedReloaded.matches.filter(m => !!m.kickoff).length === 6);
+  state = reloadedSched;
 
-  console.log('\\n[15] Fixture Planner duplicates, rematches and scheduled fixtures');
-  setEl('fpNewCount', '2');
-  fixturePlannerAddGroup();
-  const dupDraft = fixturePlannerDraft;
-  dupDraft.newGroups[1].rows[0].homeId = 'n0';
-  dupDraft.newGroups[1].rows[0].awayId = 'n1'; // already saved in [14]
-  dupDraft.newGroups[1].rows[1].homeId = 'n1';
-  dupDraft.newGroups[1].rows[1].awayId = 'n3';
-  T('an already-saved pairing is flagged and blocked',
-    fixturePlannerRowStatus(dupDraft, 1, 0, dupDraft.newGroups[1].rows[0]).duplicate === true &&
-    fixturePlannerSummary(dupDraft).ready === 1 &&
-    fixturePlannerBuilderHTML(dupDraft).indexOf('Already scheduled') !== -1 &&
-    fixturePlannerBuilderHTML(dupDraft).indexOf('Allow rematch') !== -1);
-  T('apply skips the blocked duplicate and keeps it on the staging area',
-    fixturePlannerApply() === true &&
-    state.tournaments.find(x => x.id === 'fpnew').matches.length === 3 &&
-    fixturePlannerDraft.newGroups.length === 2 &&
-    fixturePlannerDraft.newGroups[0].rows.length === 1 &&
-    fixturePlannerSummary(fixturePlannerDraft).attention === 2);
-  dupDraft.newGroups[1].rows[0].allowRematch = true;
-  T('Allow rematch unblocks the saved pairing',
-    fixturePlannerRowStatus(dupDraft, 1, 0, dupDraft.newGroups[1].rows[0]).ready === true &&
-    fixturePlannerSummary(dupDraft).ready === 1 &&
-    fixturePlannerApply() === true &&
-    state.tournaments.find(x => x.id === 'fpnew').matches.length === 4);
-  setEl('fpNewCount', '2');
-  fixturePlannerAddGroup();
-  const batchDraft = fixturePlannerDraft;
-  batchDraft.newGroups[1].rows[0].homeId = 'n0';
-  batchDraft.newGroups[1].rows[0].awayId = 'n3';
-  batchDraft.newGroups[1].rows[1].homeId = 'n3';
-  batchDraft.newGroups[1].rows[1].awayId = 'n0'; // same pair, reversed, in this batch
-  T('a repeated pairing inside one batch is blocked on both rows',
-    fixturePlannerRowStatus(batchDraft, 1, 0, batchDraft.newGroups[1].rows[0]).duplicate === true &&
-    fixturePlannerRowStatus(batchDraft, 1, 1, batchDraft.newGroups[1].rows[1]).duplicate === true &&
-    fixturePlannerSummary(batchDraft).ready === 0 &&
-    fixturePlannerSummary(batchDraft).attention === 3);
-  batchDraft.newGroups[1].rows[1].allowRematch = true;
-  T('Allow rematch resolves a within-batch repeat too',
-    fixturePlannerSummary(batchDraft).ready === 1 && fixturePlannerSummary(batchDraft).attention === 2);
-  fixturePlannerClearAll();
-  T('Clear all drops every unsaved row', fixturePlannerDraft.newGroups.length === 0 &&
-    fixturePlannerSummary(fixturePlannerDraft).total === 0);
-  const fpLive = state.tournaments.find(x => x.id === 'fpnew');
-  const fpMeta = upcomingMatches().find(f => f.t.id === 'fpnew');
-  T('scheduled section lists existing fixtures with kickoff and delete controls',
-    fixturePlannerScheduledHTML().indexOf('Already scheduled (' + upcomingMatches().length + ')') !== -1 &&
-    fixturePlannerScheduledHTML().indexOf('data-action="fixtures-planner-save-kickoff"') !== -1 &&
-    fixturePlannerScheduledHTML().indexOf('data-action="fixtures-planner-delete"') !== -1 && !!fpMeta);
-  handle('fixtures-planner-delete', fpMeta.key);
-  T('deleting a fixture removes only that saved match',
-    fpLive.matches.length === 3 && !fpLive.matches.some(m => m.id === fpMeta.m.id));
-  fixturePlannerOpen = false; fixturePlannerDraft = null;
-  state.tournaments = state.tournaments.filter(x => x.id !== 'fpnew');
+  const bulk = {
+    id: 'schedBulk', name: 'Scheduler Bulk', createdAt: 4,
+    groups: [{ id: 'bg', name: 'Group B', teams: ['b0','b1','b2','b3'].map((id, i) => ({ id: id, name: 'B' + (i + 1), note: '' })) }],
+    matches: [], knockouts: null
+  };
+  for (let i = 0; i < 50; i++) bulk.matches.push({ id: 'bm' + i, groupId: 'bg',
+    homeId: bulk.groups[0].teams[i % 4].id, awayId: bulk.groups[0].teams[(i + 1) % 4].id,
+    homeGoals: null, awayGoals: null, kickoff: '' });
+  state.tournaments.push(bulk);
+  fixtureSchedulerDraft = fixtureSchedulerBlank();
+  setEl('schedulerFrom', '2030-12-03'); setEl('schedulerTo', '2030-12-05');
+  setEl('schedulerScope', 'g:schedBulk|bg'); setEl('schedulerCount', '50');
+  click('fixture-scheduler-generate');
+  const wp = fixtureSchedulerDraft.preview;
+  T('a short date range warns instead of silently dropping fixtures',
+    !!wp && wp.scheduled > 0 && wp.scheduled < 50
+      && new RegExp('^Only [0-9]+ of 50 fit between 3 Dec and 5 Dec[.] Extend the end date or reduce the number of matches[.]$').test(wp.warning)
+      && bulk.matches.every(m => !m.kickoff));
+
+  const koTie = (id, h, a, mode) => ({ id: id, homeId: h, awayId: a,
+    homeScore: null, awayScore: null, leg2HomeScore: null, leg2AwayScore: null,
+    etHome: null, etAway: null, penHome: null, penAway: null, penWinner: null,
+    legMode: mode, leg1Saved: false, kickoff: '', kickoff2: '' });
+  const koT = {
+    id: 'schedKO', name: 'Scheduler KO', createdAt: 5,
+    groups: [{ id: 'kg', name: 'Finalists', teams: ['s0','s1','s2','s3'].map((id, i) => ({ id: id, name: 'K' + (i + 1), note: '' })) }],
+    matches: [],
+    knockouts: { config: { pending: false, counts: {}, wildcards: 0, roundModes: ['two'] },
+      rounds: [[koTie('kt1', 's0', 's1', 'two'), koTie('kt2', 's2', 's3', 'single')]] }
+  };
+  state.tournaments.push(koT);
+  fixtureSchedulerDraft = fixtureSchedulerBlank();
+  setEl('schedulerFrom', '2030-12-03'); setEl('schedulerTo', '2030-12-05');
+  setEl('schedulerScope', 'k:schedKO|0'); setEl('schedulerCount', '2');
+  click('fixture-scheduler-generate');
+  const kp = fixtureSchedulerDraft.preview;
+  const legs = kp ? kp.rows.filter(r => r.leg) : [];
+  const legTs = r => Date.parse(localInputToIso(r.date + 'T' + r.start));
+  T('two-leg ties preview both legs in order on a later day',
+    !!kp && kp.rows.length === 3 && legs.length === 2 && legs[0].leg === 'Leg 1'
+      && legs[1].leg === 'Leg 2' && legs[1].date > legs[0].date
+      && legTs(legs[1]) > legTs(legs[0])
+      && legs[1].match.indexOf('K2 vs K1') === 0);
+  T('knockout legs use the longer match length',
+    !!kp && kp.rows.every(r => mins(r.end) - mins(r.start) === KNOCKOUT_LEG_MINUTES));
+  click('fixture-scheduler-apply');
+  T('applying a two-leg tie saves both kickoffs and reports one fixture per tie',
+    !!koT.knockouts.rounds[0][0].kickoff && !!koT.knockouts.rounds[0][0].kickoff2
+      && !!koT.knockouts.rounds[0][1].kickoff && flash.indexOf('2 fixtures scheduled.') !== -1);
+
+  const occT = {
+    id: 'schedOcc', name: 'Scheduler Occupied', createdAt: 6,
+    groups: [{ id: 'og', name: 'Group O', teams: ['o0','o1','o2','o3'].map((id, i) => ({ id: id, name: 'O' + (i + 1), note: '' })) }],
+    matches: [
+      { id: 'o1', groupId: 'og', homeId: 'o0', awayId: 'o1', homeGoals: null, awayGoals: null,
+        kickoff: localInputToIso('2030-12-03T18:00') },
+      { id: 'o2', groupId: 'og', homeId: 'o0', awayId: 'o2', homeGoals: null, awayGoals: null, kickoff: '' },
+      { id: 'o3', groupId: 'og', homeId: 'o2', awayId: 'o3', homeGoals: null, awayGoals: null, kickoff: '' }
+    ], knockouts: null
+  };
+  state.tournaments.push(occT);
+  const fixedKickoff = occT.matches[0].kickoff;
+  fixtureSchedulerDraft = fixtureSchedulerBlank();
+  setEl('schedulerFrom', '2030-12-03'); setEl('schedulerTo', '2030-12-03');
+  setEl('schedulerScope', 'g:schedOcc|og'); setEl('schedulerCount', '2');
+  click('fixture-scheduler-generate');
+  const op = fixtureSchedulerDraft.preview;
+  const firstNew = op ? Date.parse(localInputToIso('2030-12-03T' + op.rows[0].start)) : 0;
+  T('already scheduled kickoffs stay untouched and occupy slots',
+    !!op && op.rows.length === 2 && occT.matches[0].kickoff === fixedKickoff
+      && firstNew - Date.parse(fixedKickoff) >= GAP_MINUTES * 60000
+      && op.rows.every(r => r.match.indexOf('vs') !== -1));
+
+  const wasUnlocked = unlocked;
+  unlocked = false;
+  const visitorFixtures = fixturesHTML();
+  unlocked = wasUnlocked;
+  T('visitors never see the fixture scheduler',
+    visitorFixtures.indexOf('schedulerFrom') === -1
+      && visitorFixtures.indexOf('fixture-scheduler-generate') === -1
+      && visitorFixtures.indexOf('Apply schedule') === -1);
+  fixtureSchedulerDraft = null;
 
   console.log('\\n[10] Migration check: legacy single-table + qf/sf/final (see second context run)');
   console.log('\\n' + (fails === 0 ? '🎉 ALL TESTS PASSED' : '⚠️  ' + fails + ' TEST(S) FAILED'));
