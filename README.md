@@ -129,17 +129,20 @@ Storage details:
   teams); marked seeds get protected slots. **Use group stage instead** switches back at any time.
 
 ### 🗓️ Fixture Planner (admin only)
-- On the **Fixtures** tab, press **Plan fixtures**. The wizard runs **Window → Matches → Plans → Preview**.
-- Enter a local-time start/end, how many matches to schedule, and optionally include fixtures that
-  already have a kickoff. Then pick the exact group or knockout ties to consider.
-- Admins can also **add new group fixtures** in the Matches step: choose the tournament/group, set
-  how many matches that group needs, and edit the home/away pair for every row. New fixtures appear
-  in the pick list marked **New** and are created only when Apply is pressed.
-- The app recommends **Balanced evenings**, **Weekend block** and **Fastest turnaround** plans, with
-  the best fit marked **Recommended**. Plans avoid giving one team two matches at the same time and
-  respect each strategy's rest gap; plans that cannot fit are marked **Too tight**.
-- Preview the proposed kickoff slots, choose one plan, then press **Apply these kickoff times**.
-  Nothing is saved until Apply; other fixtures are left untouched.
+- On the **Fixtures** tab, press **Add fixtures**. The planner shows a single form — there is no
+  generated list of possible fixtures and no recommendation wizard.
+- Pick a **Group**, enter **Matches for this group** (1–30), then press **＋ Add group matches**.
+  That many **empty** rows appear (`— select home —` / `— select away —`). The admin chooses every
+  team; nothing is pre-filled or pre-selected. Rows can be added for several groups and are shown
+  under each group name with a match count.
+- Each row has an optional local-time kickoff and a **×** button. An incomplete row is highlighted
+  and skipped. A pairing that is already saved in the same group — or repeated in the batch — shows
+  **Already scheduled** and is skipped until **Allow rematch** is ticked.
+- The summary reads `N fixtures ready · M need attention`. **Clear all** drops the unsaved rows.
+  Nothing is saved until **Apply N fixtures**; applying creates only the ready rows, clears them from
+  the staging area, and reports the count. Rows that need attention stay visible and unsaved.
+- Existing fixtures are never touched by Apply. They sit in a separate collapsed
+  **Already scheduled (N)** section where an admin can edit a kickoff time or delete a fixture.
 
 ### World Cup–style groups
 - Every tournament starts with a **Group A**; add as many as needed (B, C, D, …) — auto-named.
