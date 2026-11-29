@@ -9,10 +9,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=2.6.0-multi-group-undo">
+<link rel="stylesheet" href="styles.css?v=2.7.0-scope-dropdown">
 
 </head>
-<body data-app-build="2.6.0-multi-group-undo">
+<body data-app-build="2.7.0-scope-dropdown">
 <div id="app"></div>
 <script>
 'use strict';
@@ -214,6 +214,7 @@ let groupWizardPickId = '';
 
 /* Fixture scheduler (admin only). The preview lives in memory until Apply. */
 let fixtureSchedulerDraft = null;
+let schedulerOpenScopeDay = null;
 /* One-click fixture removal is saved immediately, but undo stays in memory
    until the page is reloaded or another bulk remove replaces the snapshot. */
 let fixtureClearUndo = null;
@@ -1886,6 +1887,28 @@ function schedulerScopeChecklistHTML(dayIndex, selected){
       + '<span>' + esc(e.label) + '</span></label>';
   }).join('');
 }
+function schedulerScopeLabel(selected){
+  const chosen = schedulerNormalizeScopes(selected);
+  if (!chosen.length) return 'Choose groups / rounds';
+  if (chosen.length === 1){
+    const entry = schedulerScopeEntries().find(e => e.key === chosen[0]);
+    return entry ? entry.label : chosen[0];
+  }
+  return chosen.length + ' selected';
+}
+function schedulerScopeDropdownHTML(dayIndex, selected){
+  const open = schedulerOpenScopeDay === dayIndex;
+  return '<div class="scheduler-scope-dropdown">'
+    + '<button type="button" class="btn ghost scheduler-scope-toggle"'
+    + ' data-action="scheduler-scope-toggle" data-day="' + dayIndex + '"'
+    + ' aria-expanded="' + (open ? 'true' : 'false') + '">'
+    + '<span>' + esc(schedulerScopeLabel(selected)) + '</span><span aria-hidden="true">▾</span></button>'
+    + (open ? '<div class="scheduler-scope-menu" id="schedulerScopeMenu-' + dayIndex + '">'
+      + '<div class="scheduler-scope-list">' + schedulerScopeChecklistHTML(dayIndex, selected) + '</div>'
+      + '<div class="scheduler-scope-actions"><button type="button" class="btn small ghost"'
+      + ' data-action="scheduler-scope-close">Done</button></div></div>' : '')
+    + '</div>';
+}
 function fixtureSchedulerCandidates(scopes){
   return allMatches().filter(meta => {
     if (meta.finished || !meta.homeId || !meta.awayId) return false;
@@ -2057,6 +2080,7 @@ function schedulerPlaceFixture(meta, dayRules, startIndex, occupancy){
 }
 function fixtureSchedulerGenerate(){
   if (!unlocked) return false;
+  schedulerOpenScopeDay = null;
   const d = fixtureSchedulerCapture();
   d.error = '';
   if (!schedulerDayList(d.from, d.to)){
@@ -2105,6 +2129,7 @@ function fixtureSchedulerGenerate(){
 function fixtureSchedulerApply(){
   const d = fixtureSchedulerDraft;
   if (!d || !d.preview || !unlocked) return false;
+  schedulerOpenScopeDay = null;
   const applied = new Set();
   d.preview.writes.forEach(w => {
     const meta = findMatchMeta(w.key);
@@ -2127,6 +2152,7 @@ function fixtureSchedulerApply(){
 function fixtureSchedulerCancel(){
   const d = fixtureSchedulerDraft;
   if (d){ d.preview = null; d.error = ''; }
+  schedulerOpenScopeDay = null;
   render();
 }
 function fixtureCountAll(){
@@ -2157,7 +2183,7 @@ function fixturesRemoveAll(){
   });
   state.site.reports = {};
   reportEditingKey = null; reportDraft = null; reportError = '';
-  fixtureSchedulerDraft = null;
+  fixtureSchedulerDraft = null; schedulerOpenScopeDay = null;
   flash = '🗑️ Removed all ' + count + ' fixtures. Undo is available on this page.';
   save('Removed all ' + count + ' fixtures');
   render();
@@ -2175,7 +2201,7 @@ function fixturesUndoRemove(){
   state.site.reports = deepClone(snap.reports || {});
   fixtureClearUndo = null;
   reportEditingKey = null; reportDraft = null; reportError = '';
-  fixtureSchedulerDraft = null;
+  fixtureSchedulerDraft = null; schedulerOpenScopeDay = null;
   flash = '↩️ Restored all ' + snap.count + ' fixtures.';
   save('Restored all ' + snap.count + ' fixtures');
   render();
@@ -2224,8 +2250,8 @@ function fixtureSchedulerHTML(){
       + '<label class="wizard-label">End<input type="time" id="schedulerDayEnd-' + i + '" value="' + esc(r.end) + '"></label>'
       + '<label class="wizard-label">Matches<input type="number" id="schedulerDayCount-' + i + '" min="0" max="' + max
       + '" value="' + num(r.count, 0, max, 0) + '"></label>'
-      + '<div class="scheduler-scope-cell"><span class="wizard-label-text">Group / round <small>tick one or more</small></span>'
-      + '<div class="scheduler-scope-list">' + schedulerScopeChecklistHTML(i, scopes) + '</div></div>'
+      + '<div class="scheduler-scope-cell"><span class="wizard-label-text">Group / round <small>open to tick one or more</small></span>'
+      + schedulerScopeDropdownHTML(i, scopes) + '</div>'
       + '</div>';
   }).join('');
   return '<div class="scheduler-builder">'
@@ -7066,6 +7092,16 @@ function handle(action, elId, el){
       logMsg = 'Set kickoff: ' + meta.home + ' vs ' + meta.away;
       break;
     }
+    case 'scheduler-scope-toggle': {
+      if (!unlocked) return;
+      const day = Number(el.getAttribute('data-day'));
+      schedulerOpenScopeDay = Number.isFinite(day) && schedulerOpenScopeDay !== day ? day : null;
+      render(); return;
+    }
+    case 'scheduler-scope-close': {
+      if (!unlocked) return;
+      schedulerOpenScopeDay = null; render(); return;
+    }
     case 'fixtures-remove-all': {
       if (!unlocked) return;
       fixturesRemoveAll(); return;
@@ -8053,6 +8089,9 @@ document.addEventListener('focusin', e => {
 document.addEventListener('click', e => {
   const target = e.target;
   if (target && target.closest && !target.closest('.site-search')) closeGlobalSearch();
+  if (target && target.closest && !target.closest('.scheduler-scope-dropdown') && schedulerOpenScopeDay !== null){
+    schedulerOpenScopeDay = null; render();
+  }
 });
 document.addEventListener('change', e => {
   const el = e.target;

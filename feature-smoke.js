@@ -312,7 +312,7 @@ function runFeatures(){
     has('data-action="open-match"') && has('data-id="t1:g:m1"') && has('data-id="t1:k:k1"'));
   if (!unlocked){
     T('fixture scheduler and bulk removal hidden from visitors',
-      !has('id="schedulerFrom"') && !has('id="schedulerDayScope-0-0"')
+      !has('id="schedulerFrom"') && !has('data-action="scheduler-scope-toggle"')
         && !has('data-action="fixture-scheduler-generate"')
         && !has('data-action="fixtures-remove-all"') && !has('data-action="fixtures-undo-remove"')
         && !has('Apply schedule'));
@@ -449,13 +449,15 @@ function runFeatures(){
       homeGoals: null, awayGoals: null, kickoff: '' });
     go('fixtures');
     T('admin sees the fixture scheduler form with per-day rows',
-      has('id="schedulerFrom"') && has('id="schedulerStart"') && has('id="schedulerDayScope-0-0"')
+      has('id="schedulerFrom"') && has('id="schedulerStart"') && has('data-action="scheduler-scope-toggle"')
         && has('data-action="fixture-scheduler-generate"'));
     fixtureSchedulerDraft = fixtureSchedulerBlank();
     fixtureSchedulerDraft.from = '2099-03-01'; fixtureSchedulerDraft.to = '2099-03-03';
     fixtureSchedulerRebuildDays();
+    schedulerOpenScopeDay = 0;
     go('fixtures');
     const gaBox = schedulerScopeEntries().findIndex(e => e.key === 'g:t1|ga');
+    T('the group dropdown opens with selectable groups', has('id="schedulerScopeMenu-0"'));
     check('schedulerDayScope-0-' + gaBox, true); fill('schedulerDayCount-0', '1');
     handle('fixture-scheduler-generate');
     T('generate previews a kickoff without saving it',

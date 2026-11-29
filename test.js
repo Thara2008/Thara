@@ -731,10 +731,15 @@ const suite = `
   setupSchedulerDays('2031-02-01', '2031-02-01', {
     scopes: multiScopes, count: 4, start: '18:00', end: '20:00'
   });
+  schedulerOpenScopeDay = null;
+  click('scheduler-scope-toggle');
   const multiHTML = fixturesHTML();
   const scopeBoxCount = multiHTML.split('name="schedulerDayScope-0"').length - 1;
-  T('a day offers one checkbox per group / round',
-    scopeBoxCount === schedulerScopeEntries().length && multiHTML.indexOf('schedulerDayScope-0-0') !== -1);
+  T('a day opens a dropdown with one checkbox per group / round',
+    schedulerOpenScopeDay === 0 && multiHTML.indexOf('id="schedulerScopeMenu-0"') !== -1
+      && scopeBoxCount === schedulerScopeEntries().length && multiHTML.indexOf('schedulerDayScope-0-0') !== -1);
+  click('scheduler-scope-close');
+  T('the group dropdown closes again', schedulerOpenScopeDay === null);
   click('fixture-scheduler-generate');
   const mp = fixtureSchedulerDraft.preview;
   T('one day can mix fixtures from multiple groups',
@@ -778,6 +783,7 @@ const suite = `
     visitorFixtures.indexOf('schedulerFrom') === -1
       && visitorFixtures.indexOf('schedulerDayScope-0-0') === -1
       && visitorFixtures.indexOf('fixture-scheduler-generate') === -1
+      && visitorFixtures.indexOf('scheduler-scope-toggle') === -1
       && visitorFixtures.indexOf('fixtures-remove-all') === -1
       && visitorFixtures.indexOf('fixtures-undo-remove') === -1
       && visitorFixtures.indexOf('Apply schedule') === -1);

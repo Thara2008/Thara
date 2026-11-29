@@ -129,7 +129,7 @@ Storage details:
   teams); marked seeds get protected slots. **Use group stage instead** switches back at any time.
 
 ### 🗓️ Fixture scheduler (admin only)
-- On the **Fixtures** tab, admins set a **From date**, **To date** and a default daily playing window (18:00–23:00 to start). One editable row is then built for every date, so every day can use its own **Start**, **End** and **Matches** count. Tick **one or more** groups or knockout rounds per day — a single day can mix fixtures from several groups.
+- On the **Fixtures** tab, admins set a **From date**, **To date** and a default daily playing window (18:00–23:00 to start). One editable row is then built for every date, so every day can use its own **Start**, **End** and **Matches** count. Open the **Group / round** dropdown and tick **one or more** groups or knockout rounds per day — a single day can mix fixtures from several groups.
 - Press **Generate schedule** to preview. The table shows Match, Group or Round, Date, Start and End. Nothing is saved until **Apply schedule**; **Cancel** drops the preview. The success message reports how many fixtures were scheduled.
 - Kickoffs fill each day's window with 5 minutes of rest. Already scheduled fixtures keep their times and still occupy slots. Two-leg ties get both legs in order, preferably on a later day with the same round selected. If everything cannot fit, the app reports how many of the requested fixtures fit and tells you to extend the dates, widen the day windows or reduce the match counts.
 - Fixtures are never created, deleted, renamed or moved by the scheduler. End times are shown next to kickoffs in the fixtures list.
