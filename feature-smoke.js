@@ -311,9 +311,11 @@ function runFeatures(){
   T('fixtures page links every result to a match report',
     has('data-action="open-match"') && has('data-id="t1:g:m1"') && has('data-id="t1:k:k1"'));
   if (!unlocked){
-    T('fixture scheduler hidden from visitors',
-      !has('id="schedulerFrom"') && !has('id="schedulerDayScope-0"')
-        && !has('data-action="fixture-scheduler-generate"') && !has('Apply schedule'));
+    T('fixture scheduler and bulk removal hidden from visitors',
+      !has('id="schedulerFrom"') && !has('id="schedulerDayScope-0-0"')
+        && !has('data-action="fixture-scheduler-generate"')
+        && !has('data-action="fixtures-remove-all"') && !has('data-action="fixtures-undo-remove"')
+        && !has('Apply schedule'));
   }
   const ics = buildMatchICS(findMatchMeta('t1:g:m2'));
   T('calendar export contains a UTC event with both teams',
@@ -447,13 +449,14 @@ function runFeatures(){
       homeGoals: null, awayGoals: null, kickoff: '' });
     go('fixtures');
     T('admin sees the fixture scheduler form with per-day rows',
-      has('id="schedulerFrom"') && has('id="schedulerStart"') && has('id="schedulerDayScope-0"')
+      has('id="schedulerFrom"') && has('id="schedulerStart"') && has('id="schedulerDayScope-0-0"')
         && has('data-action="fixture-scheduler-generate"'));
     fixtureSchedulerDraft = fixtureSchedulerBlank();
     fixtureSchedulerDraft.from = '2099-03-01'; fixtureSchedulerDraft.to = '2099-03-03';
     fixtureSchedulerRebuildDays();
     go('fixtures');
-    fill('schedulerDayScope-0', 'g:t1|ga'); fill('schedulerDayCount-0', '1');
+    const gaBox = schedulerScopeEntries().findIndex(e => e.key === 'g:t1|ga');
+    check('schedulerDayScope-0-' + gaBox, true); fill('schedulerDayCount-0', '1');
     handle('fixture-scheduler-generate');
     T('generate previews a kickoff without saving it',
       fixtureSchedulerDraft.preview.rows.length === 1 && !findMatchMeta('t1:g:mSched').m.kickoff
@@ -466,6 +469,22 @@ function runFeatures(){
     fill('kickoff-t1:g:m2', '2099-04-05T18:30');
     handle('save-kickoff', 't1:g:m2');
     T('admin kickoff save updates the match', !!findMatchMeta('t1:g:m2').m.kickoff);
+
+    T('admin sees one-click fixture removal', has('data-action="fixtures-remove-all"'));
+    const fixturesBeforeRemove = allMatches().map(m => m.key).sort().join(',');
+    const removeCount = allMatches().length;
+    state.site.reports['t1:g:m1'].report = 'Restored by undo';
+    handle('fixtures-remove-all');
+    T('one click removes every fixture and report, with an undo button',
+      allMatches().length === 0 && Object.keys(state.site.reports).length === 0
+        && has('Undo remove') && has('data-action="fixtures-undo-remove"')
+        && adminMsgs.some(m => m === 'Removed all ' + removeCount + ' fixtures'));
+    handle('fixtures-undo-remove');
+    T('undo restores fixtures and reports exactly',
+      allMatches().map(m => m.key).sort().join(',') === fixturesBeforeRemove
+        && state.site.reports['t1:g:m1'].report === 'Restored by undo'
+        && !has('data-action="fixtures-undo-remove"')
+        && adminMsgs.some(m => m === 'Restored all ' + removeCount + ' fixtures'));
 
     handle('news-new');
     fill('news-title', 'Admin test article');

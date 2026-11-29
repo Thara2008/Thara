@@ -66,6 +66,7 @@ const suite = `
   let alerts = [];
   globalThis.alert = m => alerts.push(String(m));
   const setEl = (id, val) => { document.getElementById(id).value = val; };
+  const setCheck = (id, val) => { document.getElementById(id).checked = !!val; };
   const click = (action, id) => handle(action, id || null, { dataset: {}, getAttribute(){return null;} });
 
   console.log('\\n[1] Admin accounts + login gate');
@@ -575,7 +576,7 @@ const suite = `
     rt.knockouts.config.pending === false && rt.knockouts.rounds[0].length === 2);
   groupWizardOpen = false; groupWizardDraft = null;
 
-  console.log('\\n[14] Fixture scheduler: per-day windows, groups, fit warnings and two legs');
+  console.log('\\n[14] Fixture scheduler: per-day windows, multi-group days, bulk remove + undo');
   const setupSchedulerDays = (from, to, rule) => {
     fixtureSchedulerDraft = fixtureSchedulerBlank();
     const d = fixtureSchedulerDraft;
@@ -586,12 +587,15 @@ const suite = `
       const r = typeof rule === 'function' ? rule(i) : (rule || {});
       row.start = r.start || d.start;
       row.end = r.end || d.end;
-      row.scope = r.scope || 'all';
-      row.count = r.count == null ? fixtureSchedulerCandidates(row.scope).length : r.count;
+      const scopes = schedulerNormalizeScopes(r.scopes || (r.scope ? [r.scope] : ['all']));
+      row.scopes = scopes.slice();
+      delete row.scope;
+      row.count = r.count == null ? fixtureSchedulerCandidates(scopes).length : r.count;
       setEl('schedulerDayStart-' + i, row.start);
       setEl('schedulerDayEnd-' + i, row.end);
-      setEl('schedulerDayScope-' + i, row.scope);
       setEl('schedulerDayCount-' + i, String(row.count));
+      schedulerScopeEntries().forEach((opt, j) =>
+        setCheck('schedulerDayScope-' + i + '-' + j, scopes.indexOf(opt.key) !== -1));
     });
     setEl('schedulerFrom', from); setEl('schedulerTo', to);
     setEl('schedulerStart', d.start); setEl('schedulerEnd', d.end);
@@ -723,14 +727,59 @@ const suite = `
       && pp.rows.every((r, i) => mins(r.start) >= mins(windows[i][0]) && mins(r.end) <= mins(windows[i][1]))
       && pp.rows.map(r => r.scope).join(',') === 'Group P,Group Q,Group P');
 
+  const multiScopes = ['g:schedPerDay|pa', 'g:schedPerDay|pb'];
+  setupSchedulerDays('2031-02-01', '2031-02-01', {
+    scopes: multiScopes, count: 4, start: '18:00', end: '20:00'
+  });
+  const multiHTML = fixturesHTML();
+  const scopeBoxCount = multiHTML.split('name="schedulerDayScope-0"').length - 1;
+  T('a day offers one checkbox per group / round',
+    scopeBoxCount === schedulerScopeEntries().length && multiHTML.indexOf('schedulerDayScope-0-0') !== -1);
+  click('fixture-scheduler-generate');
+  const mp = fixtureSchedulerDraft.preview;
+  T('one day can mix fixtures from multiple groups',
+    !!mp && mp.rows.length === 4 && mp.rows.every(r => r.date === '2031-02-01')
+      && new Set(mp.rows.map(r => r.scope)).size === 2
+      && mp.rows.every(r => mins(r.start) >= mins('18:00') && mins(r.end) <= mins('20:00')));
+
+  const fixturesBeforeClear = allMatches().map(m => m.key).sort().join(',');
+  const fixtureTotalBeforeClear = fixturesBeforeClear ? fixturesBeforeClear.split(',').length : 0;
+  const tournamentCountBeforeClear = state.tournaments.length;
+  const groupCountsBeforeClear = state.tournaments.map(t => (t.groups || []).length).join(',');
+  const koConfigBeforeClear = JSON.stringify(state.tournaments.map(t => t.knockouts && t.knockouts.config || null));
+  state.site.reports['sched:g:sm0'] = { report: 'Keep through undo' };
+  click('fixtures-remove-all');
+  T('one-click removal clears fixtures and reports but keeps the league structure',
+    fixtureTotalBeforeClear > 0 && allMatches().length === 0
+      && Object.keys(state.site.reports).length === 0
+      && state.tournaments.length === tournamentCountBeforeClear
+      && state.tournaments.map(t => (t.groups || []).length).join(',') === groupCountsBeforeClear
+      && JSON.stringify(state.tournaments.map(t => t.knockouts && t.knockouts.config || null)) === koConfigBeforeClear
+      && flash.indexOf('Removed all ' + fixtureTotalBeforeClear + ' fixtures.') !== -1
+      && !findMatchMeta('sched:g:sm0'));
+  const afterClearHTML = fixturesHTML();
+  T('undo button appears immediately after a removal',
+    afterClearHTML.indexOf('data-action="fixtures-undo-remove"') !== -1
+      && afterClearHTML.indexOf('data-action="fixtures-remove-all"') !== -1);
+  click('fixtures-undo-remove');
+  T('undo restores the exact fixtures, reports and knockout brackets',
+    allMatches().map(m => m.key).sort().join(',') === fixturesBeforeClear
+      && state.site.reports['sched:g:sm0'].report === 'Keep through undo'
+      && JSON.stringify(state.tournaments.map(t => t.knockouts && t.knockouts.config || null)) === koConfigBeforeClear
+      && fixtureClearUndo === null
+      && fixturesHTML().indexOf('data-action="fixtures-undo-remove"') === -1
+      && flash.indexOf('Restored all ' + fixtureTotalBeforeClear + ' fixtures.') !== -1);
+
   const wasUnlocked = unlocked;
   unlocked = false;
   const visitorFixtures = fixturesHTML();
   unlocked = wasUnlocked;
-  T('visitors never see the fixture scheduler',
+  T('visitors never see the fixture scheduler or bulk removal',
     visitorFixtures.indexOf('schedulerFrom') === -1
-      && visitorFixtures.indexOf('schedulerDayScope-0') === -1
+      && visitorFixtures.indexOf('schedulerDayScope-0-0') === -1
       && visitorFixtures.indexOf('fixture-scheduler-generate') === -1
+      && visitorFixtures.indexOf('fixtures-remove-all') === -1
+      && visitorFixtures.indexOf('fixtures-undo-remove') === -1
       && visitorFixtures.indexOf('Apply schedule') === -1);
   fixtureSchedulerDraft = null;
 
