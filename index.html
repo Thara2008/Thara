@@ -1227,6 +1227,7 @@ function timeAgo(ts){
   if (d < 86400e3) return Math.floor(d / 3600e3) + 'h ago';
   return Math.floor(d / 86400e3) + 'd ago';
 }
+let lastVer = '';
 async function refreshFromServer(){
   let sig = null;
   let connected = false;
@@ -1234,9 +1235,11 @@ async function refreshFromServer(){
     const headers = {};
     const tok = sessionStorage.getItem('fcm_token');
     if (tok) headers['Authorization'] = 'Bearer ' + tok;
-    const res = await fetch('/api/state', { headers });
+    const res = await fetch('/api/state' + (lastVer && !tok ? '?v=' + encodeURIComponent(lastVer) : ''), { headers });
     if (!res.ok) throw new Error('bad status');
     const d = await res.json();
+    if (d && d.unchanged){ sig = lastSignature; connected = true; } else {
+    lastVer = (d && d.ver) || '';
     // Normalize a clone: never mutate the object the fake/real server handed us, or the next
     // poll would compute a different signature and needlessly rebuild the DOM.
     const incoming = ensureSite(deepClone(d.state) || { tournaments: [] });
@@ -1260,6 +1263,7 @@ async function refreshFromServer(){
       serverStreams = d.streams === false ? false : true;
     }
     connected = true;
+    }
   } catch (e){
     if (!serverReady) flash = '⚠️ Offline — showing the last saved copy. Changes will sync when the server is back.';
   }
@@ -1272,15 +1276,19 @@ async function refreshFromServer(){
 }
 async function initServer(){
   await refreshFromServer();
-  if (serverStreams === false){
-    // serverless host (e.g. Vercel): no SSE — poll instead, so everyone still sees admin changes
-    if (typeof setInterval === 'function') setInterval(refreshFromServer, 4000);
-  } else if (serverStreams === true && typeof EventSource !== 'undefined'){
+  if (serverStreams === true && typeof EventSource !== 'undefined'){
     const es = new EventSource('/api/events');
     es.onmessage = ev => { if ((ev.data || '').trim() === 'update') refreshFromServer(); };
   } else {
-    // first sync failed (server down) — keep retrying so we come back online automatically
-    if (typeof setInterval === 'function') setInterval(refreshFromServer, 5000);
+    // serverless host (Netlify/Vercel) or server temporarily down: poll, gently.
+    // Admins every 10s, visitors every 20s, and nothing while the tab is in the background.
+    const delay = () => { let t = null; try { t = sessionStorage.getItem('fcm_token'); } catch (e){} return t ? 10000 : 20000; };
+    const tick = async () => {
+      if (!(typeof document !== 'undefined' && document.hidden)) await refreshFromServer();
+      setTimeout(tick, delay());
+    };
+    setTimeout(tick, delay());
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshFromServer(); });
   }
 }
 
