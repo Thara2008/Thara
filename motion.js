@@ -402,28 +402,28 @@
     var speed = .00018 + warp * .0016, off = (now * speed) % 1;
     for (var k = 0; k < 16; k++) {
       var z = (k + 1 - off) / 16, y = hy + (h - hy) * z * z;
-      c.strokeStyle = 'rgba(30,144,255,' + (z * .42).toFixed(3) + ')'; c.lineWidth = z * 1.4 + .2;
+      c.strokeStyle = 'rgba(74,128,255,' + (z * .42).toFixed(3) + ')'; c.lineWidth = z * 1.4 + .2;
       c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke();
     }
     // converging lines
     for (var j = -14; j <= 14; j++) {
       var bx = vx + j * w * .09;
-      var g = c.createLinearGradient(0, hy, 0, h); g.addColorStop(0, 'rgba(30,144,255,0)'); g.addColorStop(1, 'rgba(30,144,255,.38)');
+      var g = c.createLinearGradient(0, hy, 0, h); g.addColorStop(0, 'rgba(74,128,255,0)'); g.addColorStop(1, 'rgba(74,128,255,.38)');
       c.strokeStyle = g; c.lineWidth = 1;
       c.beginPath(); c.moveTo(vx + j * 6, hy); c.lineTo(bx + (bx - vx) * 1.2, h); c.stroke();
     }
     // centre circle painted on the floor
-    c.strokeStyle = 'rgba(255,246,220,.13)'; c.lineWidth = 1.5;
+    c.strokeStyle = 'rgba(240,233,210,.13)'; c.lineWidth = 1.5;
     c.beginPath(); c.ellipse(vx, hy + (h - hy) * .55, w * .2, (h - hy) * .2, 0, 0, 6.283); c.stroke();
     // horizon glow
-    var hg = c.createLinearGradient(0, hy - 60, 0, hy + 40); hg.addColorStop(0, 'rgba(30,144,255,0)'); hg.addColorStop(.6, 'rgba(30,144,255,.22)'); hg.addColorStop(1, 'rgba(30,144,255,0)');
+    var hg = c.createLinearGradient(0, hy - 60, 0, hy + 40); hg.addColorStop(0, 'rgba(74,128,255,0)'); hg.addColorStop(.6, 'rgba(74,128,255,.22)'); hg.addColorStop(1, 'rgba(74,128,255,0)');
     c.fillStyle = hg; c.fillRect(0, hy - 60, w, 100);
     // floodlight dust drifting up
     for (var i = 0; i < dots.length; i++) {
       var p = dots[i];
       p.y -= p.v * dt / 1000 * (1 + warp * 6); p.p += dt / 600;
       if (p.y < -0.02) { p.y = 1.02; p.x = Math.random(); }
-      c.fillStyle = 'rgba(255,246,220,' + (.25 + Math.sin(p.p) * .2).toFixed(3) + ')';
+      c.fillStyle = 'rgba(240,233,210,' + (.25 + Math.sin(p.p) * .2).toFixed(3) + ')';
       c.fillRect(p.x * w, p.y * hy * 1.1, p.s, p.s);
     }
     // crowd camera flashes in the stands
@@ -517,7 +517,7 @@
     var TILT = '.card, .honour-stat, .hero-champ, .fx-bug, .spotlight-card, .player-card, .news-card, .hall-card, .staff-card';
     var tiltEl = null, magEl = null;
     var ring = document.createElement('div'); ring.className = 'fx-cursor'; ring.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(ring);
+    document.body.appendChild(ring); ring.style.opacity = '0';
     var cx = -100, cy = -100, rx = -100, ry = -100, ringOn = false;
     function ringLoop() {
       rx += (cx - rx) * .22; ry += (cy - ry) * .22;
@@ -526,6 +526,7 @@
     }
     document.addEventListener('pointermove', function (e) {
       cx = e.clientX; cy = e.clientY;
+      if (ring.style.opacity === '0') { ring.style.opacity = ''; rx = cx; ry = cy; }
       if (!ringOn) { ringOn = true; requestAnimationFrame(ringLoop); }
       var t = e.target.closest ? e.target : null;
       ring.classList.toggle('hot', !!(t && t.closest('button, a, [data-action], input, select, textarea, label')));
@@ -599,6 +600,116 @@
     return head;
   }
 
+  /* ---------------- 17. hero orb: 3D football made of light, reacts to mouse, bursts on click ---------------- */
+  var orb = null, octx = null, orbOn = false, orbVis = true, oS = 0, oD = 1, oPts = null, oEdges = null, oYaw = 0, oTx = 0, oTy = 0, oRx = 0, oRy = 0, oBurst = [], oT = 0;
+  function orbBuild() {
+    var N = 260, ga = Math.PI * (3 - Math.sqrt(5)); oPts = [];
+    for (var i = 0; i < N; i++) { var y = 1 - 2 * (i + .5) / N, r = Math.sqrt(1 - y * y), a = i * ga; oPts.push([Math.cos(a) * r, y, Math.sin(a) * r]); }
+    oEdges = [];
+    for (var a1 = 0; a1 < N; a1++) for (var b1 = a1 + 1; b1 < N; b1++) {
+      var dx = oPts[a1][0] - oPts[b1][0], dy = oPts[a1][1] - oPts[b1][1], dz = oPts[a1][2] - oPts[b1][2];
+      if (dx * dx + dy * dy + dz * dz < .12) oEdges.push([a1, b1]);
+    }
+  }
+  function orbMount(hero) {
+    if (reduce || !hero) return;
+    if (!orb) {
+      orbBuild();
+      orb = document.createElement('canvas'); orb.className = 'fx-orb'; orb.setAttribute('aria-label', 'Interactive football. Click for fireworks.'); orb.setAttribute('role', 'img');
+      octx = orb.getContext('2d');
+      if (window.IntersectionObserver) new IntersectionObserver(function (en) { orbVis = en[0].isIntersecting; if (orbVis) orbStart(); }).observe(orb);
+      orb.addEventListener('pointerdown', function (e) {
+        var r = orb.getBoundingClientRect(), cx = (e.clientX - r.left) / r.width * oS, cy = (e.clientY - r.top) / r.height * oS;
+        for (var i = 0; i < 90; i++) { var a = Math.random() * 6.283, v = Math.random() * 7 + 2; oBurst.push({ x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 2, l: 1, c: Math.random() < .35 ? '240,233,210' : (Math.random() < .3 ? '74,128,255' : '74,128,255') }); }
+        oYaw += 1.2;
+      });
+      window.addEventListener('resize', orbSize, { passive: true });
+      document.addEventListener('pointermove', function (e) { oTx = (e.clientX / innerWidth - .5) * 2; oTy = (e.clientY / innerHeight - .5) * 2; }, { passive: true });
+    }
+    if (orb.parentNode !== hero) hero.appendChild(orb);
+    orbSize(); orbStart();
+  }
+  function orbSize() {
+    if (!orb || !orb.parentNode) return;
+    oD = Math.min(window.devicePixelRatio || 1, 1.75);
+    oS = Math.round(Math.min(Math.max(innerWidth * .34, 300), 560));
+    orb.style.width = oS + 'px'; orb.style.height = oS + 'px';
+    orb.width = oS * oD; orb.height = oS * oD;
+  }
+  function orbStart() { if (!orbOn && orb) { orbOn = true; requestAnimationFrame(orbDraw); } }
+  function orbDraw(now) {
+    if (!orb || !orb.isConnected || !orbVis || document.hidden) { orbOn = false; return; }
+    requestAnimationFrame(orbDraw);
+    var dt = Math.min(50, now - (oT || now)); oT = now;
+    oYaw += dt * .00022 + Math.min(40, Math.abs(vel)) * .0006;
+    oRx += (oTy * .35 - oRx) * .06; oRy += (oTx * .5 - oRy) * .06;
+    var c = octx, S = oS, R = S * .31, cx = S / 2, cy = S / 2;
+    c.setTransform(oD, 0, 0, oD, 0, 0); c.clearRect(0, 0, S, S);
+    var g = c.createRadialGradient(cx, cy, R * .2, cx, cy, R * 1.5); g.addColorStop(0, 'rgba(74,128,255,.22)'); g.addColorStop(1, 'rgba(74,128,255,0)');
+    c.fillStyle = g; c.fillRect(0, 0, S, S);
+    var cyw = Math.cos(oYaw + oRy), syw = Math.sin(oYaw + oRy), cxp = Math.cos(oRx), sxp = Math.sin(oRx), P = [], i;
+    for (i = 0; i < oPts.length; i++) {
+      var p = oPts[i], x = p[0] * cyw + p[2] * syw, z = -p[0] * syw + p[2] * cyw, y = p[1] * cxp - z * sxp; z = p[1] * sxp + z * cxp;
+      var k = 1 / (1 - z * .28); P.push([cx + x * R * k, cy + y * R * k, z]);
+    }
+    c.lineWidth = 1;
+    for (i = 0; i < oEdges.length; i++) {
+      var A = P[oEdges[i][0]], B = P[oEdges[i][1]], d = (A[2] + B[2]) / 2;
+      c.strokeStyle = 'rgba(' + (d > 0 ? '240,233,210' : '74,128,255') + ',' + (.06 + (d + 1) * .2).toFixed(3) + ')';
+      c.beginPath(); c.moveTo(A[0], A[1]); c.lineTo(B[0], B[1]); c.stroke();
+    }
+    for (i = 0; i < P.length; i++) { var q = P[i], a = .15 + (q[2] + 1) * .42; c.fillStyle = q[2] > 0 ? 'rgba(240,233,210,' + a.toFixed(2) + ')' : 'rgba(74,128,255,' + a.toFixed(2) + ')'; var sz = 1 + (q[2] + 1) * 1.2; c.fillRect(q[0] - sz / 2, q[1] - sz / 2, sz, sz); }
+    c.strokeStyle = 'rgba(74,128,255,.55)'; c.lineWidth = 1.5; c.beginPath(); c.ellipse(cx, cy, R * 1.28, R * 1.28 * Math.abs(sxp * .5 + .22), -.35, 0, 6.283); c.stroke();
+    for (i = oBurst.length - 1; i >= 0; i--) {
+      var b = oBurst[i]; b.x += b.vx; b.y += b.vy; b.vy += .12; b.vx *= .985; b.l -= dt / 1100;
+      if (b.l <= 0) { oBurst.splice(i, 1); continue; }
+      c.fillStyle = 'rgba(' + b.c + ',' + b.l.toFixed(2) + ')'; c.fillRect(b.x, b.y, 3, 3);
+    }
+  }
+
+  /* ---------------- 18. title letters flee the cursor ---------------- */
+  var fleeOn = false, fmx = -999, fmy = -999, fleeHero = null;
+  function flee(hero) {
+    fleeHero = hero;
+    if (!finePointer || reduce || !hero || fleeOn) return;
+    fleeOn = true;
+    document.addEventListener('pointermove', function (e) { fmx = e.clientX; fmy = e.clientY; if (!fleeRaf) fleeRaf = requestAnimationFrame(fleeStep); }, { passive: true });
+  }
+  var fleeRaf = 0;
+  function fleeStep() {
+    fleeRaf = 0;
+    var chs = fleeHero && fleeHero.isConnected ? fleeHero.querySelectorAll('.hero-title .fx-ch') : [], busy = false;
+    for (var i = 0; i < chs.length; i++) {
+      var el = chs[i], r = el.getBoundingClientRect(), dx = r.left + r.width / 2 - fmx, dy = r.top + r.height / 2 - fmy, d = Math.sqrt(dx * dx + dy * dy), f = Math.max(0, 1 - d / 230);
+      if (f > 0) { busy = true; var m = f * f * 46; el.style.translate = (dx / (d || 1) * m).toFixed(1) + 'px ' + (dy / (d || 1) * m * .6).toFixed(1) + 'px'; el.style.rotate = (dx / (d || 1) * f * 14).toFixed(1) + 'deg'; el.__f = 1; }
+      else if (el.__f) { el.style.translate = ''; el.style.rotate = ''; el.__f = 0; }
+    }
+    if (busy) fleeRaf = requestAnimationFrame(fleeStep);
+  }
+
+  /* ---------------- 19. headings scramble into place ---------------- */
+  var scrSeen = {}, SC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&';
+  function scramble(main) {
+    if (reduce || !window.IntersectionObserver) return;
+    var io = new IntersectionObserver(function (en) {
+      en.forEach(function (x) {
+        if (!x.isIntersecting) return; io.unobserve(x.target);
+        var node = x.target.__t, full = node.nodeValue, key = location.hash + full;
+        if (scrSeen[key]) return; scrSeen[key] = 1;
+        var start = performance.now(), dur = 650 + full.length * 25;
+        (function tick(now) {
+          var p = Math.min(1, (now - start) / dur), n = Math.floor(p * full.length), out = '';
+          for (var i = 0; i < full.length; i++) out += i < n || full[i] === ' ' ? full[i] : SC[Math.floor(Math.random() * SC.length)];
+          if (node.isConnected) node.nodeValue = out;
+          if (p < 1 && node.isConnected) requestAnimationFrame(tick); else if (node.isConnected) node.nodeValue = full;
+        })(start);
+      });
+    }, { threshold: .6 });
+    $all('.section-title', main).forEach(function (t) {
+      for (var n = t.firstChild; n; n = n.nextSibling) if (n.nodeType === 3 && n.nodeValue.trim().length > 2) { t.__t = n; io.observe(t); break; }
+    });
+  }
+
   /* ---------------- 7. on every redraw ---------------- */
   function intro() {
     var seen = false;
@@ -640,6 +751,7 @@
     var band = heroEl ? null : pageBand(main);
     arena(heroEl || band);
     standings(main, heroEl);
+    orbMount(heroEl); flee(heroEl); scramble(main);
     scorebug(main, heroEl);
     banner(main, heroEl);
     glitch(heroEl);
