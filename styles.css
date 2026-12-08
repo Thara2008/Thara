@@ -1670,3 +1670,242 @@ input[type=file]::file-selector-button{
   .scheduler-preview{ padding:10px; }
   .scheduler-actions .btn{ flex:1 1 140px; }
 }
+
+
+
+/* =========================================================
+   CEYLON FC — refined colour system
+   Restrained navy foundations, warm orange action accent,
+   and muted semantic colours. Appended intentionally so
+   existing components inherit the updated palette safely.
+   ========================================================= */
+:root{
+  color-scheme:dark;
+
+  /* Core surfaces: layered navy, not competing blue panels */
+  --navy:#0b1220;
+  --navy-2:#101a2a;
+  --bg:#0a111d;
+  --bg2:#0e1725;
+  --surface:#121f30;
+  --surface-2:#17263a;
+  --surface-3:#20334b;
+  --card:#121f30;
+  --card2:#17263a;
+
+  /* Text: softer white with clearer secondary hierarchy */
+  --txt:#e9eef4;
+  --chalk:#f5f1e9;
+  --ink:#0a111d;
+  --dim:#a2afbf;
+  --muted:#77879a;
+
+  /* Brand accent: warm, mature burnt orange */
+  --sunset:#d98552;
+  --sunset-2:#e5a171;
+  --sunset-rgb:217,133,82;
+  --acc:#d98552;
+  --acc-rgb:217,133,82;
+  --acc-soft:rgba(217,133,82,.13);
+  --acc-line:rgba(217,133,82,.38);
+  --acc2:#e5a171;
+
+  /* Semantic colours: reserved for meaning, not decoration */
+  --green:#72b79a;
+  --green2:#438a70;
+  --cyan:#8eafc4;
+  --hot:#d77d7d;
+  --hot-rgb:215,125,125;
+  --amber:#d9a66b;
+  --gold:#d8b66f;
+  --gold-rgb:216,182,111;
+  --silver:#c2cbd5;
+  --bronze:#bd8967;
+  --purple:#aa9bc7;
+
+  /* Quiet borders and restrained depth */
+  --line:rgba(205,220,236,.10);
+  --line-strong:rgba(205,220,236,.19);
+  --shadow-lift:0 18px 42px -30px rgba(0,0,0,.78);
+  --glow:0 0 0 1px var(--acc-line),0 18px 38px -28px rgba(217,133,82,.38);
+  --glow-green:0 0 0 1px rgba(114,183,154,.2),0 16px 36px -28px rgba(67,138,112,.35);
+  --glow-blue:0 0 0 1px rgba(142,175,196,.2),0 16px 36px -28px rgba(142,175,196,.28);
+}
+
+/* Replace the strong cobalt cast with a quieter navy atmosphere */
+body{
+  background:var(--bg);
+  color:var(--txt);
+}
+body::before{
+  background:
+    radial-gradient(ellipse 72% 48% at 50% -12%,rgba(55,83,119,.28),transparent 72%),
+    radial-gradient(ellipse 55% 35% at 100% 100%,rgba(217,133,82,.055),transparent 72%),
+    linear-gradient(180deg,#101b2b 0%,var(--bg) 72%) !important;
+}
+.topbar{
+  background:rgba(10,17,29,.92);
+  border-bottom-color:var(--line);
+}
+
+/* Cards and panels: separate layers through subtle value shifts */
+.card,.panel,.qual-panel,.gm-card,.ko-card,.rank-row,.table-wrap,
+.hall-card,.news-card,.player-card,.strip-match,.spotlight-card,.group-wizard{
+  background:linear-gradient(180deg,var(--surface-2),var(--surface)) !important;
+  border-color:var(--line) !important;
+  box-shadow:var(--shadow-lift) !important;
+}
+.predict-card,.staff-card,.sponsor-card,.stat-box,.fixture-row,.result-row,
+.power-row,.leader-row,.poll-option-row,.roster-row,.match-row,.pair-box,
+.link-edit,.honour-editor-row,.panel-inset,.admin-row,.reg-row,.schedule-row,
+.motm-card,.gallery-item,.fx-group{
+  background:rgba(7,14,24,.42);
+  border-color:var(--line);
+}
+
+/* Orange is for meaningful interaction and active states */
+.site-tab{ color:var(--dim); }
+.site-tab.active,.site-tab:hover{ color:var(--chalk); }
+.site-tab::after{ background:var(--acc); }
+.site-tab.active::after{ background:var(--acc); }
+.section-title::before,.ko-round h3::before{ background:var(--acc); }
+.page-head h2::after{ background:var(--acc); }
+.brand p,.card .leader,.search-summary strong,.search-vs,
+.search-next-label,.kb-col-head span{ color:var(--acc); }
+.hero-title > span:not(.fx-ch),
+.hero-title > span:not(.fx-ch) .fx-ch{
+  color:var(--acc) !important;
+  -webkit-text-fill-color:var(--acc) !important;
+}
+
+/* Buttons: one clear primary action, quieter secondary actions */
+.btn.primary{
+  color:#17130f !important;
+  background:var(--acc) !important;
+  border-color:var(--acc) !important;
+  box-shadow:0 8px 22px -14px rgba(217,133,82,.55) !important;
+}
+.btn.primary:hover{
+  background:var(--sunset-2) !important;
+  border-color:var(--sunset-2) !important;
+}
+.btn:not(.primary){
+  color:var(--txt);
+  border-color:var(--line-strong);
+  background:rgba(255,255,255,.025);
+}
+.btn:not(.primary):hover{
+  border-color:var(--acc-line);
+  background:var(--acc-soft);
+}
+.btn.danger,.admin-btn{ color:#e2a0a0; }
+.btn.danger:hover{ border-color:rgba(215,125,125,.42); background:rgba(215,125,125,.09); }
+
+/* Form controls: calm surfaces and consistent focus treatment */
+input,select,textarea,
+.site-search input,
+.scheduler-form input,.scheduler-form select,
+.scheduler-day-row input:not([type="checkbox"]),
+.scheduler-day-row select{
+  color:var(--txt);
+  background-color:#0d1725;
+  border-color:var(--line-strong);
+}
+input:hover,select:hover,textarea:hover{ border-color:rgba(205,220,236,.3); }
+input:focus,select:focus,textarea:focus,
+.site-search input:focus{
+  border-color:var(--acc) !important;
+  box-shadow:0 0 0 3px var(--acc-soft) !important;
+  background-color:#111e2e;
+}
+input[type="checkbox"],input[type="radio"],
+.scheduler-scope-check input{ accent-color:var(--acc); }
+
+/* Status colours communicate state; they are not extra brand accents */
+.st-setup{ color:#b4becb; background:rgba(162,175,191,.09); border-color:rgba(162,175,191,.22); }
+.st-group{ color:var(--cyan); background:rgba(142,175,196,.10); border-color:rgba(142,175,196,.25); }
+.st-ko{ color:var(--amber); background:rgba(217,166,107,.10); border-color:rgba(217,166,107,.26); }
+.st-champ,.win-stamp{
+  color:#211a0e;
+  background:var(--gold);
+  border-color:transparent;
+  box-shadow:none;
+}
+.q-badge,.qual-zone td:first-child{ color:var(--green); }
+.q-badge{ background:rgba(114,183,154,.10); border-color:rgba(114,183,154,.25); }
+.qual-zone td{ background:rgba(114,183,154,.035); }
+.qual-zone td:first-child{ box-shadow:inset 3px 0 0 var(--green2); }
+
+/* Keep medals special; avoid using gold for ordinary highlights */
+.champ-tag,.ko-card .team-line.winner .tname,
+.ko-card .team-line.winner .tscore,.match-row .win-side{ color:var(--gold); }
+.ko-card .team-line.winner{
+  background:rgba(216,182,111,.075);
+  box-shadow:inset 3px 0 0 var(--gold);
+}
+.champ-banner{
+  border-color:rgba(216,182,111,.35);
+  background:
+    radial-gradient(circle at 50% 50%,rgba(245,241,233,.22) 0 4px,transparent 5px),
+    radial-gradient(circle at 50% 50%,transparent 0 128px,rgba(245,241,233,.09) 128px 130px,transparent 130px),
+    linear-gradient(90deg,transparent calc(50% - .5px),rgba(245,241,233,.08) calc(50% - .5px) calc(50% + .5px),transparent calc(50% + .5px)),
+    radial-gradient(ellipse 70% 90% at 50% -25%,rgba(216,182,111,.18),transparent 65%),
+    linear-gradient(180deg,#1a293b,#101a29);
+  box-shadow:0 28px 64px -48px rgba(216,182,111,.35),inset 0 1px 0 rgba(255,255,255,.05);
+}
+
+/* Remove excessive blue hover glow; use a restrained brand edge */
+@media (hover:hover){
+  .card:hover,.news-card:hover,.player-card:hover,.strip-match:hover,
+  .ko-card:hover,.hall-card:hover{
+    border-color:var(--acc-line) !important;
+    box-shadow:0 18px 42px -30px rgba(0,0,0,.82),0 0 0 1px rgba(217,133,82,.10) !important;
+  }
+  .fixture-row:hover,.result-row:hover,.match-row:hover,.roster-row:hover,
+  .power-row:hover,.leader-row:hover{
+    background:rgba(217,133,82,.055);
+    border-color:var(--acc-line);
+  }
+}
+.fixture-row::before,.result-row::before,.match-row::before,
+.roster-row::before,.power-row::before,.leader-row::before{ background:var(--acc); }
+.group-pill.active{
+  color:#17130f;
+  background:var(--acc);
+  box-shadow:none;
+}
+.group-pill.add{ color:var(--green); }
+.group-pill.qual-badge{ border-color:rgba(216,182,111,.35); }
+
+/* Ticker, standings and progress indicators use the same accent family */
+.fx-ticker,.fx-ticker-label{ border-color:var(--line); }
+.fx-ticker-label{ color:var(--acc); }
+.fx-table tr.q td:first-child{ color:#211a0e; background:var(--acc); }
+.fx-table tbody tr{
+  background:linear-gradient(90deg,rgba(217,133,82,.13),rgba(217,133,82,.025)) no-repeat;
+}
+.fx-table td{ border-top-color:rgba(205,220,236,.08); }
+.kb-prog i{ background:linear-gradient(90deg,var(--acc),var(--sunset-2),var(--gold)); box-shadow:0 0 10px rgba(217,133,82,.25); }
+
+/* Admin and warning states use muted amber rather than bright yellow */
+.admin-btn,.admin-badge,.role-chip,.pin-form,.otp-box{
+  color:#e4bd91;
+  border-color:rgba(217,166,107,.3);
+  background-color:rgba(217,166,107,.075);
+}
+.flash{
+  color:#e7c49e;
+  border-color:rgba(217,166,107,.3);
+  border-left-color:var(--amber);
+  background:rgba(217,166,107,.07);
+}
+.scheduler-warning{ color:var(--amber); border-color:rgba(217,166,107,.35); }
+.act-user{ color:var(--sunset-2); }
+
+/* Better text contrast without turning secondary text pure white */
+.hint,.meta,.footer-note,.admin-meta,.act-time{ color:var(--dim); }
+::selection{ background:rgba(217,133,82,.3); color:#fff; }
+:where(button,a,[tabindex]):focus-visible{
+  outline:2px solid var(--sunset-2);
+  outline-offset:3px;
+}
