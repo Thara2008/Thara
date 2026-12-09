@@ -56,7 +56,7 @@ const HEAD_ADMIN_SEED = Object.freeze({
 const VALID_N = [2, 4, 8, 16, 32, 64];  // legal total qualifiers (power of two)
 const KO_DEFAULT_RULES = { awayGoals: false, extraTime: false };
 const KO_SIZE_CHOICES = [64, 32, 16, 8, 4, 2];
-const SITE_TABS = ['home', 'league', 'reg', 'fixtures', 'news', 'fans', 'players', 'power', 'hall', 'about'];
+const SITE_TABS = ['home', 'league', 'reg', 'fixtures', 'news', 'fans', 'players', 'ovr', 'power', 'hall', 'about'];
 const SITE_TAB_META = {
   home:     { label: 'Home',         icon: '🏠' },
   league:   { label: 'League',       icon: '🏆' },
@@ -65,6 +65,7 @@ const SITE_TAB_META = {
   news:     { label: 'News',         icon: '📰' },
   fans:     { label: 'Fan Zone',     icon: '🎮' },
   players:  { label: 'Players',      icon: '👟' },
+  ovr:      { label: 'OVR',          icon: '🧮' },
   power:    { label: 'Power',        icon: '⚡' },
   hall:     { label: 'Honours',      icon: '🏅' },
   about:    { label: 'About',        icon: '📖' }
@@ -3351,6 +3352,131 @@ function powerMovementHTML(n){
   if (v < 0) return `<span class="power-move down" title="Down ${Math.abs(v)}">▼ ${Math.abs(v)}</span>`;
   return `<span class="power-move flat">—</span>`;
 }
+
+/* ================= TEAM OVR CALCULATOR ================= */
+/* FC Mobile: Team OVR = ceil(average base OVR) + ceil(average rank-up), over the 11 starters. */
+const OVR_FORMATIONS = {
+  '4-2-1-3':   [['LW','ST','RW'],['CAM'],['LDM','RDM'],['LB','LCB','RCB','RB'],['GK']],
+  '4-3-3':     [['LW','ST','RW'],['LCM','CM','RCM'],['LB','LCB','RCB','RB'],['GK']],
+  '4-4-2':     [['LS','RS'],['LM','LCM','RCM','RM'],['LB','LCB','RCB','RB'],['GK']],
+  '4-2-3-1':   [['ST'],['LAM','CAM','RAM'],['LDM','RDM'],['LB','LCB','RCB','RB'],['GK']],
+  '4-1-2-1-2': [['LS','RS'],['CAM'],['LCM','RCM'],['CDM'],['LB','LCB','RCB','RB'],['GK']],
+  '4-3-2-1':   [['ST'],['LF','RF'],['LCM','CM','RCM'],['LB','LCB','RCB','RB'],['GK']],
+  '4-5-1':     [['ST'],['LM','LCM','CM','RCM','RM'],['LB','LCB','RCB','RB'],['GK']],
+  '3-5-2':     [['LS','RS'],['LWB','LCM','CM','RCM','RWB'],['LCB','CB','RCB'],['GK']],
+  '3-4-3':     [['LW','ST','RW'],['LM','LCM','RCM','RM'],['LCB','CB','RCB'],['GK']],
+  '5-3-2':     [['LS','RS'],['LCM','CM','RCM'],['LWB','LCB','CB','RCB','RWB'],['GK']]
+};
+let ovrCalc = (function(){
+  const d = { formation: '4-2-1-3', base: Array(11).fill(''), rank: Array(11).fill(''), badges: 0, mode: 'players', tb: '', tr: '', target: '' };
+  try {
+    const x = JSON.parse(localStorage.getItem('cfc_ovr_v1') || 'null');
+    if (x && OVR_FORMATIONS[x.formation] && Array.isArray(x.base) && Array.isArray(x.rank)) {
+      d.mode = 'players'; d.tb = String(x.tb || '').replace(/\D/g, '').slice(0, 4); d.tr = String(x.tr || '').replace(/\D/g, '').slice(0, 3); d.target = String(x.target || '').replace(/\D/g, '').slice(0, 3); d.formation = x.formation; d.badges = Math.max(0, Math.min(parseInt(x.badges, 10) || 0, 3));
+      for (let i = 0; i < 11; i++) { d.base[i] = String(x.base[i] == null ? '' : x.base[i]).slice(0, 3); d.rank[i] = String(Math.max(0, Math.min(parseInt(x.rank[i], 10) || 0, 6))); }
+    }
+  } catch (e) {}
+  return d;
+})();
+function ovrSave(){ try { localStorage.setItem('cfc_ovr_v1', JSON.stringify(ovrCalc)); } catch (e) {} }
+function ovrCompute(){
+  let sb = 0, sr = 0, n = 0;
+  for (let i = 0; i < 11; i++) {
+    const b = parseInt(ovrCalc.base[i], 10);
+    if (!(b >= 1)) continue;
+    n++; sb += Math.min(b, 200); sr += Math.max(0, Math.min(parseInt(ovrCalc.rank[i], 10) || 0, 6));
+  }
+  if (ovrCalc.mode === 'totals') { sb = parseInt(ovrCalc.tb, 10) || 0; sr = parseInt(ovrCalc.tr, 10) || 0; n = sb > 0 ? 11 : 0; }
+  if (!n) return { n: 0 };
+  const ab = sb / n, ar = sr / n;
+  const cb = Math.ceil(ab - 1e-9), cr = Math.ceil(ar - 1e-9), bd = ovrCalc.badges || 0;
+  /* Rank-ups still needed to lift the rounded-up rank average by 1 (squad-wide), and how many are even possible. */
+  const rankNeed = n * cr + 1 - sr, rankRoom = n * 6 - sr;
+  const baseNeed = n * cb + 1 - sb;
+  const tg = parseInt(ovrCalc.target, 10) || 0, d = tg - (cb + cr + bd);
+  const plan = d > 0 ? { d, base: n * (cb + d - 1) + 1 - sb, rank: n * (cr + d - 1) + 1 - sr, badges: d <= 3 - bd ? d : 0 } : null;
+  return { n, avgBase: ab, avgRank: ar, cb, cr, bd, ovr: cb + cr + bd, full: n === 11, totalBase: sb, totalRank: sr, rankNeed, rankRoom, baseNeed, plan, target: tg };
+}
+function ovrResultHTML(){
+  const r = ovrCompute();
+  if (!r.n) return `<div class="ovr-big" aria-live="polite"><span class="ovr-num">--</span><span class="ovr-cap">Team OVR</span></div><p class="hint">Enter each starter's base OVR to see your team rating.</p>`;
+  return `<div class="ovr-big" aria-live="polite"><span class="ovr-num">${r.ovr}</span><span class="ovr-cap">Team OVR${r.full ? '' : ' so far'}</span></div>
+    <dl class="ovr-break">
+      <div><dt>Players entered</dt><dd>${r.n} / 11</dd></div>
+      <div><dt>Average base OVR</dt><dd>${r.avgBase.toFixed(2)} → ${Math.ceil(r.avgBase - 1e-9)}</dd></div>
+      <div><dt>Average rank-up</dt><dd>${r.avgRank.toFixed(2)} → ${r.cr}</dd></div>
+      <div><dt>Team badges</dt><dd>+${r.bd}</dd></div>
+    </dl>
+    ${r.full ? `<div class="ovr-next"><strong>To reach ${r.ovr + 1} OVR</strong><ul>
+      ${r.rankNeed <= r.rankRoom ? `<li><b>${r.rankNeed}</b> more rank-up${r.rankNeed === 1 ? '' : 's'} across the squad (one rank on ${r.rankNeed} player${r.rankNeed === 1 ? '' : 's'})</li>` : `<li>Rank-ups alone can't get there (all ranks maxed at 6)</li>`}
+      <li><b>${r.baseNeed}</b> more base OVR point${r.baseNeed === 1 ? '' : 's'} in total</li>
+      ${r.bd < 3 ? `<li><b>1</b> more team badge (${r.bd} / 3 equipped)</li>` : ''}
+    </ul></div>` : ''}
+    ${r.target ? `<div class="ovr-next"><strong>Target ${r.target} OVR</strong>${r.plan
+      ? `<ul><li>Add <b>${r.plan.base}</b> base OVR</li><li>OR add <b>${r.plan.rank}</b> rank${r.plan.rank === 1 ? '' : 's'}</li>${r.plan.badges ? `<li>OR equip <b>${r.plan.badges}</b> more team badge${r.plan.badges === 1 ? '' : 's'}</li>` : ''}</ul>`
+      : `<p>${r.ovr >= r.target ? 'You are already at or above this target.' : ''}</p>`}</div>` : ''}
+    ${r.full ? '' : `<p class="hint">Fill the other ${11 - r.n} slot${11 - r.n === 1 ? '' : 's'} for your final Team OVR.</p>`}`;
+}
+function ovrHTML(){
+  const rows = OVR_FORMATIONS[ovrCalc.formation]; let idx = 0;
+  const pitch = rows.map(row => `<div class="ovr-row" style="--n:${row.length}">${row.map(pos => {
+    const i = idx++;
+    return `<div class="ovr-slot"><span class="ovr-pos">${pos}</span>
+      <label class="ovr-f"><span class="ovr-lbl">Base OVR</span><input type="number" inputmode="numeric" min="1" max="200" placeholder="OVR" data-ovr="base" data-i="${i}" value="${esc(ovrCalc.base[i])}"></label>
+      <label class="ovr-f ovr-rk"><span class="ovr-lbl">Rank up</span><select data-ovr="rank" data-i="${i}">${[0,1,2,3,4,5,6].map(k => `<option value="${k}" ${String(k) === String(ovrCalc.rank[i] || 0) ? 'selected' : ''}>${k === 6 ? '6 ★ Elite' : k}</option>`).join('')}</select></label>
+    </div>`; }).join('')}</div>`).join('');
+  return `<main class="wrap">
+    <div class="page-head">
+      <h2>🧮 Team OVR Calculator</h2>
+      <p class="hint">Pick your formation, then enter each starter's base OVR (before rank-ups) and rank. Team OVR = average base OVR (rounded up) + average rank (rounded up) + team badges (+1 each, up to 3).</p>
+    </div>
+    ${flashHTML()}
+    <section class="panel ovr-panel">
+      <div class="strip-head">
+        <div class="section-title">Your starting 11</div>
+        <div class="ovr-tools">
+          <label class="ovr-form"><span class="ovr-lbl">Formation</span><select data-ovr="formation">${Object.keys(OVR_FORMATIONS).map(f => `<option value="${f}" ${f === ovrCalc.formation ? 'selected' : ''}>${f}</option>`).join('')}</select></label>
+          ${ovrCalc.mode === 'players' ? `<label class="ovr-form"><span class="ovr-lbl">Target OVR</span><input type="number" inputmode="numeric" min="0" max="200" placeholder="e.g. 125" data-ovr="target" value="${esc(ovrCalc.target)}"></label>` : ''}
+          <label class="ovr-form"><span class="ovr-lbl">Team badges</span><select data-ovr="badges" aria-label="Team badges equipped">${[0,1,2,3].map(k => `<option value="${k}" ${k === (ovrCalc.badges || 0) ? 'selected' : ''}>${k} team badge${k === 1 ? '' : 's'} (+${k})</option>`).join('')}</select></label>
+          <button type="button" class="btn small" data-ovr="reset">Reset</button>
+        </div>
+      </div>
+      <div class="ovr-grid">
+        ${ovrCalc.mode === 'totals' ? `<div class="ovr-totals">
+          <label>Team setup<select disabled><option>11 players (no subs)</option></select></label>
+          <label>Total base OVR<input type="number" inputmode="numeric" min="0" max="5000" placeholder="e.g. 1308" data-ovr="tb" value="${esc(ovrCalc.tb)}"></label>
+          <label>Total rank OVR<input type="number" inputmode="numeric" min="0" max="100" placeholder="e.g. 47" data-ovr="tr" value="${esc(ovrCalc.tr)}"></label>
+          <label>Target OVR (optional)<input type="number" inputmode="numeric" min="0" max="200" placeholder="e.g. 125" data-ovr="target" value="${esc(ovrCalc.target)}"></label>
+        </div>` : `<div class="ovr-pitch">${pitch}</div>`}
+        <aside class="ovr-result" id="ovr-result">${ovrResultHTML()}</aside>
+      </div>
+      <p class="hint">Rank is the player's rank-up level (0 to 6, where 6 is the new Elite rank). Training and chemistry do not change Team OVR. Positions only label the slots.</p>
+    </section>
+  </main>`;
+}
+document.addEventListener('input', e => {
+  const t = e.target; if (!t || !t.dataset || !t.dataset.ovr || !/^(base|rank|tb|tr|target)$/.test(t.dataset.ovr)) return;
+  const k = t.dataset.ovr, single = /^(tb|tr|target)$/.test(k), i = +t.dataset.i;
+  if (!single && !(i >= 0 && i < 11)) return;
+  const v = t.value.replace(/\D/g, '').slice(0, k === 'tb' ? 4 : 3);
+  if (v !== t.value) t.value = v;
+  if (single) ovrCalc[k] = v; else ovrCalc[k][i] = v;
+  ovrSave();
+  const box = document.getElementById('ovr-result'); if (box) box.innerHTML = ovrResultHTML();
+});
+document.addEventListener('change', e => {
+  const t = e.target; if (!t || !t.dataset) return;
+  if (t.dataset.ovr === 'badges') { ovrCalc.badges = Math.max(0, Math.min(parseInt(t.value, 10) || 0, 3)); ovrSave(); const box = document.getElementById('ovr-result'); if (box) box.innerHTML = ovrResultHTML(); return; }
+  if (t.dataset.ovr !== 'formation' || !OVR_FORMATIONS[t.value]) return;
+  ovrCalc.formation = t.value; ovrSave(); render();
+});
+document.addEventListener('click', e => {
+  const m = e.target.closest && e.target.closest('[data-ovr="mode"]');
+  if (m) { ovrCalc.mode = m.dataset.val === 'players' ? 'players' : 'totals'; ovrSave(); render(); return; }
+  const b = e.target.closest && e.target.closest('[data-ovr="reset"]'); if (!b) return;
+  ovrCalc.tb = ''; ovrCalc.tr = ''; ovrCalc.target = ''; ovrCalc.base = Array(11).fill(''); ovrCalc.rank = Array(11).fill(''); ovrCalc.badges = 0; ovrSave(); render();
+});
+
 function powerHTML(){
   const entries = (state.site.power.entries || []).slice().sort((a, b) => a.rank - b.rank);
   return `<main class="wrap">
@@ -6351,6 +6477,7 @@ function render(){
   else if (r === 'news') main = routePage === 'post' ? newsPostHTML(routeParam) : newsHTML();
   else if (r === 'fans') main = fanZoneHTML();
   else if (r === 'players') main = routePage === 'player' ? playerPageHTML(routeParam) : playersHTML();
+  else if (r === 'ovr') main = ovrHTML();
   else if (r === 'power') main = powerHTML();
   else if (r === 'hall') main = hallHTML();
   else if (r === 'about') main = aboutHTML();
