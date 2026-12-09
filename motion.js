@@ -402,28 +402,28 @@
     var speed = .00018 + warp * .0016, off = (now * speed) % 1;
     for (var k = 0; k < 16; k++) {
       var z = (k + 1 - off) / 16, y = hy + (h - hy) * z * z;
-      c.strokeStyle = 'rgba(255,46,147,' + (z * .42).toFixed(3) + ')'; c.lineWidth = z * 1.4 + .2;
+      c.strokeStyle = 'rgba(255,107,44,' + (z * .42).toFixed(3) + ')'; c.lineWidth = z * 1.4 + .2;
       c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke();
     }
     // converging lines
     for (var j = -14; j <= 14; j++) {
       var bx = vx + j * w * .09;
-      var g = c.createLinearGradient(0, hy, 0, h); g.addColorStop(0, 'rgba(255,46,147,0)'); g.addColorStop(1, 'rgba(255,46,147,.38)');
+      var g = c.createLinearGradient(0, hy, 0, h); g.addColorStop(0, 'rgba(255,107,44,0)'); g.addColorStop(1, 'rgba(255,107,44,.38)');
       c.strokeStyle = g; c.lineWidth = 1;
       c.beginPath(); c.moveTo(vx + j * 6, hy); c.lineTo(bx + (bx - vx) * 1.2, h); c.stroke();
     }
     // centre circle painted on the floor
-    c.strokeStyle = 'rgba(11,11,11,.13)'; c.lineWidth = 1.5;
+    c.strokeStyle = 'rgba(15,27,61,.13)'; c.lineWidth = 1.5;
     c.beginPath(); c.ellipse(vx, hy + (h - hy) * .55, w * .2, (h - hy) * .2, 0, 0, 6.283); c.stroke();
     // horizon glow
-    var hg = c.createLinearGradient(0, hy - 60, 0, hy + 40); hg.addColorStop(0, 'rgba(255,46,147,0)'); hg.addColorStop(.6, 'rgba(255,46,147,.22)'); hg.addColorStop(1, 'rgba(255,46,147,0)');
+    var hg = c.createLinearGradient(0, hy - 60, 0, hy + 40); hg.addColorStop(0, 'rgba(255,107,44,0)'); hg.addColorStop(.6, 'rgba(255,107,44,.22)'); hg.addColorStop(1, 'rgba(255,107,44,0)');
     c.fillStyle = hg; c.fillRect(0, hy - 60, w, 100);
     // floodlight dust drifting up
     for (var i = 0; i < dots.length; i++) {
       var p = dots[i];
       p.y -= p.v * dt / 1000 * (1 + warp * 6); p.p += dt / 600;
       if (p.y < -0.02) { p.y = 1.02; p.x = Math.random(); }
-      c.fillStyle = 'rgba(11,11,11,' + (.25 + Math.sin(p.p) * .2).toFixed(3) + ')';
+      c.fillStyle = 'rgba(15,27,61,' + (.25 + Math.sin(p.p) * .2).toFixed(3) + ')';
       c.fillRect(p.x * w, p.y * hy * 1.1, p.s, p.s);
     }
     // crowd camera flashes in the stands
@@ -432,7 +432,7 @@
       var fl = flashes[f]; fl.a -= dt / 260;
       if (fl.a <= 0) { flashes.splice(f, 1); continue; }
       var rg = c.createRadialGradient(fl.x, fl.y, 0, fl.x, fl.y, 10);
-      rg.addColorStop(0, 'rgba(11,11,11,' + fl.a.toFixed(3) + ')'); rg.addColorStop(1, 'rgba(11,11,11,0)');
+      rg.addColorStop(0, 'rgba(15,27,61,' + fl.a.toFixed(3) + ')'); rg.addColorStop(1, 'rgba(15,27,61,0)');
       c.fillStyle = rg; c.fillRect(fl.x - 10, fl.y - 10, 20, 20);
     }
   }
@@ -486,7 +486,7 @@
 
   /* ---------------- 12. title glitch ---------------- */
   var glitchTimer = 0;
-  function glitch(hero) {
+  function glitch(hero) { return; /* calmer, professional: effect retired */
     clearInterval(glitchTimer);
     var t = hero && hero.querySelector('.hero-title');
     if (!t || reduce) return;
@@ -620,7 +620,7 @@
       if (window.IntersectionObserver) new IntersectionObserver(function (en) { orbVis = en[0].isIntersecting; if (orbVis) orbStart(); }).observe(orb);
       orb.addEventListener('pointerdown', function (e) {
         var r = orb.getBoundingClientRect(), cx = (e.clientX - r.left) / r.width * oS, cy = (e.clientY - r.top) / r.height * oS;
-        for (var i = 0; i < 90; i++) { var a = Math.random() * 6.283, v = Math.random() * 7 + 2; oBurst.push({ x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 2, l: 1, c: Math.random() < .35 ? '11,11,11' : (Math.random() < .3 ? '255,46,147' : '255,46,147') }); }
+        for (var i = 0; i < 90; i++) { var a = Math.random() * 6.283, v = Math.random() * 7 + 2; oBurst.push({ x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 2, l: 1, c: Math.random() < .35 ? '15,27,61' : (Math.random() < .3 ? '255,107,44' : '255,107,44') }); }
         oYaw += 1.2;
       });
       window.addEventListener('resize', orbSize, { passive: true });
@@ -645,7 +645,7 @@
     oRx += (oTy * .35 - oRx) * .06; oRy += (oTx * .5 - oRy) * .06;
     var c = octx, S = oS, R = S * .31, cx = S / 2, cy = S / 2;
     c.setTransform(oD, 0, 0, oD, 0, 0); c.clearRect(0, 0, S, S);
-    var g = c.createRadialGradient(cx, cy, R * .2, cx, cy, R * 1.5); g.addColorStop(0, 'rgba(255,46,147,.22)'); g.addColorStop(1, 'rgba(255,46,147,0)');
+    var g = c.createRadialGradient(cx, cy, R * .2, cx, cy, R * 1.5); g.addColorStop(0, 'rgba(255,107,44,.22)'); g.addColorStop(1, 'rgba(255,107,44,0)');
     c.fillStyle = g; c.fillRect(0, 0, S, S);
     var cyw = Math.cos(oYaw + oRy), syw = Math.sin(oYaw + oRy), cxp = Math.cos(oRx), sxp = Math.sin(oRx), P = [], i;
     for (i = 0; i < oPts.length; i++) {
@@ -655,11 +655,11 @@
     c.lineWidth = 1;
     for (i = 0; i < oEdges.length; i++) {
       var A = P[oEdges[i][0]], B = P[oEdges[i][1]], d = (A[2] + B[2]) / 2;
-      c.strokeStyle = 'rgba(' + (d > 0 ? '11,11,11' : '255,46,147') + ',' + (.06 + (d + 1) * .2).toFixed(3) + ')';
+      c.strokeStyle = 'rgba(' + (d > 0 ? '15,27,61' : '255,107,44') + ',' + (.06 + (d + 1) * .2).toFixed(3) + ')';
       c.beginPath(); c.moveTo(A[0], A[1]); c.lineTo(B[0], B[1]); c.stroke();
     }
-    for (i = 0; i < P.length; i++) { var q = P[i], a = .15 + (q[2] + 1) * .42; c.fillStyle = q[2] > 0 ? 'rgba(11,11,11,' + a.toFixed(2) + ')' : 'rgba(255,46,147,' + a.toFixed(2) + ')'; var sz = 1 + (q[2] + 1) * 1.2; c.fillRect(q[0] - sz / 2, q[1] - sz / 2, sz, sz); }
-    c.strokeStyle = 'rgba(255,46,147,.55)'; c.lineWidth = 1.5; c.beginPath(); c.ellipse(cx, cy, R * 1.28, R * 1.28 * Math.abs(sxp * .5 + .22), -.35, 0, 6.283); c.stroke();
+    for (i = 0; i < P.length; i++) { var q = P[i], a = .15 + (q[2] + 1) * .42; c.fillStyle = q[2] > 0 ? 'rgba(15,27,61,' + a.toFixed(2) + ')' : 'rgba(255,107,44,' + a.toFixed(2) + ')'; var sz = 1 + (q[2] + 1) * 1.2; c.fillRect(q[0] - sz / 2, q[1] - sz / 2, sz, sz); }
+    c.strokeStyle = 'rgba(255,107,44,.55)'; c.lineWidth = 1.5; c.beginPath(); c.ellipse(cx, cy, R * 1.28, R * 1.28 * Math.abs(sxp * .5 + .22), -.35, 0, 6.283); c.stroke();
     for (i = oBurst.length - 1; i >= 0; i--) {
       var b = oBurst[i]; b.x += b.vx; b.y += b.vy; b.vy += .12; b.vx *= .985; b.l -= dt / 1100;
       if (b.l <= 0) { oBurst.splice(i, 1); continue; }
@@ -669,7 +669,7 @@
 
   /* ---------------- 18. title letters flee the cursor ---------------- */
   var fleeOn = false, fmx = -999, fmy = -999, fleeHero = null;
-  function flee(hero) {
+  function flee(hero) { return; /* calmer, professional: effect retired */
     fleeHero = hero;
     if (!finePointer || reduce || !hero || fleeOn) return;
     fleeOn = true;
@@ -689,7 +689,7 @@
 
   /* ---------------- 19. headings scramble into place ---------------- */
   var scrSeen = {}, SC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&';
-  function scramble(main) {
+  function scramble(main) { return; /* calmer, professional: effect retired */
     if (reduce || !window.IntersectionObserver) return;
     var io = new IntersectionObserver(function (en) {
       en.forEach(function (x) {
