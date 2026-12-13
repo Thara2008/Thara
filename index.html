@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=2.9.0-scope-tap">
+<link rel="stylesheet" href="styles.css?v=2.10.0-winter">
 
 </head>
 <body data-app-build="2.9.0-scope-tap">
@@ -56,9 +56,10 @@ const HEAD_ADMIN_SEED = Object.freeze({
 const VALID_N = [2, 4, 8, 16, 32, 64];  // legal total qualifiers (power of two)
 const KO_DEFAULT_RULES = { awayGoals: false, extraTime: false };
 const KO_SIZE_CHOICES = [64, 32, 16, 8, 4, 2];
-const SITE_TABS = ['home', 'league', 'reg', 'fixtures', 'news', 'fans', 'players', 'ovr', 'power', 'hall', 'about'];
+const SITE_TABS = ['home', 'winter', 'league', 'reg', 'fixtures', 'news', 'fans', 'players', 'ovr', 'power', 'hall', 'about'];
 const SITE_TAB_META = {
   home:     { label: 'Home',         icon: '🏠' },
+  winter:   { label: 'Game',         icon: '❄️' },
   league:   { label: 'League',       icon: '🏆' },
   reg:      { label: 'Reg',          icon: '📝' },
   fixtures: { label: 'Fixtures',     icon: '📅' },
@@ -2501,6 +2502,7 @@ function homeHTML(){
       : `<p class="hero-champ hero-champ-empty">🏆 The next champion is still to be crowned.</p>`}
     </section>
     ${flashHTML()}
+    ${winterPromoHTML()}
     ${homeFixturesHTML()}
     ${homeSpotlightHTML()}
     <section class="panel home-panel">
@@ -6472,6 +6474,7 @@ function render(){
   const r = currentRoute();
   let main;
   if (r === 'home') main = homeHTML();
+  else if (r === 'winter') main = winterHTML();
   else if (r === 'reg') main = registrationPageHTML();
   else if (r === 'fixtures') main = routePage === 'match' ? matchReportHTML(routeParam) : fixturesHTML();
   else if (r === 'news') main = routePage === 'post' ? newsPostHTML(routeParam) : newsHTML();
@@ -6488,6 +6491,7 @@ function render(){
 }
 function afterRender(){
   kbInit();
+  winterMount();
   // Count-up numbers: honour counters + XP levels. Skipped entirely for reduced-motion users.
   try {
     if (typeof requestAnimationFrame !== 'function' || typeof document.querySelectorAll !== 'function') return;
@@ -8602,6 +8606,202 @@ if (typeof window !== 'undefined' && window && typeof window.addEventListener ==
   });
 }
 
+/* ================= WINTER WONDERS: SNOWBALL PENALTIES =================
+   The game keeps one DOM node of its own, so live data refreshes that
+   re-render the page do not reset a round in progress. */
+const WINTER_BEST_KEY = 'ceylonfc_winter_best_v1';
+const WINTER_SHOTS = 10;
+let winterGame = null;
+function winterHTML(){
+  return `<main class="wrap winter-wrap">
+    <div class="winter-head">
+      <h2>❄️ Snowball Penalties</h2>
+      <p>${WINTER_SHOTS} snowballs. Beat the snowman. Top corners score 3, any other goal scores 1, and hitting the star adds 2. The wind pushes your throw, so aim against it.</p>
+    </div>
+    <div id="winterMount"></div>
+  </main>`;
+}
+function winterPromoHTML(){
+  return `<section class="winter-promo">
+    <div><span class="winter-new">New this season</span>
+      <h3>Snowball Penalties</h3>
+      <p>Can you beat the snowman keeper?</p></div>
+    <button type="button" class="btn" data-action="site-go" data-val="winter">⚽ Play now</button>
+  </section>`;
+}
+function winterBest(){
+  try { return Math.max(0, Number(localStorage.getItem(WINTER_BEST_KEY)) || 0); } catch (e){ return 0; }
+}
+function winterCreate(){
+  const root = document.createElement('div');
+  root.className = 'winter-game';
+  root.innerHTML = `
+    <div class="winter-hud">
+      <div><small>Score</small><b data-w="score">0</b></div>
+      <div><small>Shots left</small><b data-w="left">${WINTER_SHOTS}</b></div>
+      <div><small>Your best</small><b data-w="best">0</b></div>
+    </div>
+    <canvas width="720" height="540" tabindex="0" role="application" aria-label="Penalty game. Tap the goal to shoot, or aim with the arrow keys and press space."></canvas>
+    <p class="winter-msg" data-w="msg" aria-live="polite">Tap inside the goal to throw your first snowball.</p>
+    <div class="winter-actions">
+      <button type="button" class="btn" data-w="again">↻ Restart</button>
+      <button type="button" class="btn" data-w="copy" hidden>📋 Copy my score</button>
+    </div>`;
+  const cv = root.querySelector('canvas');
+  const g = cv.getContext('2d');
+  const el = k => root.querySelector('[data-w="' + k + '"]');
+  const G = { l: 90, r: 630, t: 110, b: 370 };
+  const flakes = Array.from({ length: 60 }, () => ({ x: Math.random() * 720, y: Math.random() * 540, r: 1 + Math.random() * 2.5, v: 18 + Math.random() * 30 }));
+  let s, last = 0, raf = 0;
+  const say = t => { el('msg').textContent = t; };
+  function newStar(){ return { x: G.l + 45 + Math.random() * (G.r - G.l - 90), y: G.t + 40 + Math.random() * 90 }; }
+  function hud(){
+    el('score').textContent = s.score;
+    el('left').textContent = s.left;
+    el('best').textContent = winterBest();
+  }
+  function newWind(){
+    const max = s.left > 7 ? 1 : s.left > 3 ? 2 : 3;
+    return Math.round(Math.random() * max * 2) - max;
+  }
+  function reset(){
+    s = { score: 0, left: WINTER_SHOTS, keeper: 360, phase: 0, ball: null, aim: { x: 215, y: 180 }, star: newStar(), flash: null, lift: 0, wind: 0 };
+    el('copy').hidden = true;
+    say('Tap inside the goal to throw your first snowball.');
+    hud();
+  }
+  function shoot(x, y){
+    if (s.ball || s.left <= 0) return;
+    s.left--; s.ball = { x: x + s.wind * 24, y, t: 0 };
+    hud();
+  }
+  function finishShot(){
+    const { x, y } = s.ball, k = s.keeper, up = s.lift;
+    const hit = (cx, cy, r) => Math.hypot(x - cx, y - cy) < r + 12;
+    const saved = hit(k, 322 - up, 48) || hit(k, 253 - up, 36) || hit(k, 201 - up, 27) || (Math.abs(x - k) < 82 && Math.abs(y - (250 - up)) < 20);
+    const inside = x > G.l + 10 && x < G.r - 10 && y > G.t + 10 && y < G.b;
+    let text, points = 0;
+    if (!inside) text = 'Wide! That one went into the snow.';
+    else if (saved) text = 'Saved by the snowman!';
+    else {
+      const corner = (x < 200 || x > 520) && y < 200;
+      points = corner ? 3 : 1;
+      text = corner ? 'TOP CORNER! +3' : 'GOAL! +1';
+      if (Math.hypot(x - s.star.x, y - s.star.y) < 34){ points += 2; text += ' ⭐ +2'; s.star = newStar(); }
+    }
+    s.score += points;
+    s.flash = { text: points ? text.replace(/ ⭐.*/, '') : (saved && inside ? 'SAVED!' : 'MISS!'), good: !!points, t: 1.1 };
+    s.ball = null;
+    if (s.left > 0){ s.wind = newWind(); say(text); }
+    else {
+      const best = winterBest(), record = s.score > best;
+      if (record){ try { localStorage.setItem(WINTER_BEST_KEY, String(s.score)); } catch (e){ /* private mode */ } }
+      say(text + ' Full time: you scored ' + s.score + (record ? '. New personal best!' : '.') + ' Press Restart to play again.');
+      el('copy').hidden = false;
+    }
+    hud();
+  }
+  function step(dt){
+    const round = WINTER_SHOTS - s.left;
+    if (s.ball){
+      const reach = (210 + round * 20) * dt, d = s.ball.x - s.keeper;
+      const jump = Math.max(0, Math.min(75, 225 - s.ball.y));
+      s.lift += Math.min(jump - s.lift, (90 + round * 8) * dt);
+      s.keeper += Math.max(-reach, Math.min(reach, d));
+      s.ball.t += dt / 0.6;
+      if (s.ball.t >= 1) finishShot();
+    } else {
+      s.phase += dt * (1.3 + round * 0.16);
+      const want = 360 + Math.sin(s.phase) * 185;
+      s.keeper += (want - s.keeper) * Math.min(1, dt * 7);
+      s.lift -= s.lift * Math.min(1, dt * 8);
+    }
+    if (s.flash && (s.flash.t -= dt) <= 0) s.flash = null;
+    flakes.forEach(f => { f.y += f.v * dt; if (f.y > 545){ f.y = -5; f.x = Math.random() * 720; } });
+  }
+  function disc(x, y, r, fill){ g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = fill; g.fill(); }
+  function line(a, b, c, d, color, w){ g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.strokeStyle = color; g.lineWidth = w; g.lineCap = 'round'; g.stroke(); }
+  function draw(){
+    const sky = g.createLinearGradient(0, 0, 0, 380);
+    sky.addColorStop(0, '#06142B'); sky.addColorStop(1, '#1B4A78');
+    g.fillStyle = sky; g.fillRect(0, 0, 720, 540);
+    [60, 660].forEach(x => { disc(x, 40, 46, 'rgba(190,230,251,.12)'); disc(x, 40, 14, '#EAF6FF'); });
+    g.fillStyle = '#EAF4FB'; g.beginPath(); g.moveTo(0, 372); g.quadraticCurveTo(180, 345, 360, 366); g.quadraticCurveTo(560, 388, 720, 352); g.lineTo(720, 540); g.lineTo(0, 540); g.fill();
+    for (let x = G.l + 30; x < G.r; x += 30) line(x, G.t, x, G.b, 'rgba(234,246,255,.16)', 1);
+    for (let y = G.t + 26; y < G.b; y += 26) line(G.l, y, G.r, y, 'rgba(234,246,255,.16)', 1);
+    line(G.l, G.t, G.l, G.b, '#fff', 10); line(G.r, G.t, G.r, G.b, '#fff', 10); line(G.l, G.t, G.r, G.t, '#fff', 10);
+    disc(360, 482, 7, '#9CC9E8');
+    g.save(); g.translate(s.star.x, s.star.y); g.beginPath();
+    for (let i = 0; i < 10; i++){ const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 9 : 21; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+    g.fillStyle = '#FFD45C'; g.fill(); g.restore();
+    const k = s.keeper;
+    disc(k, 372, 36, 'rgba(11,30,58,.16)');
+    g.save(); g.translate(0, -s.lift);
+    line(k - 30, 258, k - 82, 238, '#8A5A36', 7); line(k + 30, 258, k + 82, 238, '#8A5A36', 7);
+    [[322, 48], [253, 36], [201, 27]].forEach(([y, r]) => { disc(k, y, r, '#B9DCF2'); disc(k - 3, y - 3, r - 3, '#fff'); });
+    line(k - 23, 227, k + 23, 227, '#E5484D', 12); line(k + 14, 229, k + 22, 258, '#E5484D', 10);
+    disc(k - 9, 195, 3.5, '#0B1E3A'); disc(k + 9, 195, 3.5, '#0B1E3A');
+    g.fillStyle = '#FF8A34'; g.beginPath(); g.moveTo(k - 2, 201); g.lineTo(k + 24, 207); g.lineTo(k - 2, 211); g.fill();
+    g.fillStyle = '#0B1E3A'; g.fillRect(k - 29, 174, 58, 8); g.fillRect(k - 18, 146, 36, 30);
+    [284, 312, 340].forEach(y => disc(k, y, 4, '#0B1E3A'));
+    g.restore();
+    if (s.ball){
+      const t = Math.min(1, s.ball.t);
+      const x = 360 + (s.ball.x - 360) * t, y = 482 + (s.ball.y - 482) * t - Math.sin(t * Math.PI) * 40, r = 24 - 11 * t;
+      disc(x, y, r, '#9CC9E8'); disc(x - 2, y - 2, r - 2, '#fff');
+    } else if (s.left > 0){
+      disc(360, 478, 24, '#9CC9E8'); disc(357, 475, 21, '#fff');
+      const a = s.aim;
+      g.strokeStyle = '#38BDF8'; g.lineWidth = 3; g.beginPath(); g.arc(a.x, a.y, 17, 0, Math.PI * 2); g.stroke();
+      line(a.x - 26, a.y, a.x - 8, a.y, '#38BDF8', 3); line(a.x + 8, a.y, a.x + 26, a.y, '#38BDF8', 3);
+    }
+    if (s.left > 0 || s.ball){
+      g.font = '700 30px "Barlow Condensed","Arial Narrow",sans-serif'; g.textAlign = 'center'; g.fillStyle = '#0B1E3A';
+      const n = Math.abs(s.wind);
+      g.fillText(n ? 'WIND  ' + (s.wind < 0 ? '◀'.repeat(n) : '▶'.repeat(n)) : 'NO WIND', 360, 525);
+    }
+    flakes.forEach(f => disc(f.x, f.y, f.r, 'rgba(255,255,255,.75)'));
+    g.textAlign = 'center';
+    const banner = (text, y, size, color) => { g.font = '700 ' + size + 'px "Barlow Condensed","Arial Narrow",sans-serif'; g.lineWidth = 8; g.strokeStyle = '#06142B'; g.strokeText(text, 360, y); g.fillStyle = color; g.fillText(text, 360, y); };
+    if (s.flash) banner(s.flash.text, 75, 58, s.flash.good ? '#FFD45C' : '#EAF6FF');
+    else if (s.left === 0 && !s.ball) banner('FULL TIME · ' + s.score + ' PTS', 75, 52, '#FFD45C');
+  }
+  function loop(now){
+    if (!cv.isConnected){ raf = 0; return; }
+    const dt = Math.min(0.05, (now - last) / 1000 || 0);
+    last = now; step(dt); draw();
+    raf = requestAnimationFrame(loop);
+  }
+  const point = e => {
+    const b = cv.getBoundingClientRect();
+    return { x: (e.clientX - b.left) * 720 / b.width, y: (e.clientY - b.top) * 540 / b.height };
+  };
+  cv.addEventListener('pointermove', e => { s.aim = point(e); });
+  cv.addEventListener('click', e => { const p = point(e); s.aim = p; if (p.y < 420) shoot(p.x, p.y); });
+  cv.addEventListener('keydown', e => {
+    const move = { ArrowLeft: [-30, 0], ArrowRight: [30, 0], ArrowUp: [0, -25], ArrowDown: [0, 25] }[e.key];
+    if (move){ e.preventDefault(); s.aim = { x: Math.max(60, Math.min(660, s.aim.x + move[0])), y: Math.max(90, Math.min(370, s.aim.y + move[1])) }; }
+    else if (e.key === ' ' || e.key === 'Enter'){ e.preventDefault(); shoot(s.aim.x, s.aim.y); }
+  });
+  el('again').addEventListener('click', reset);
+  el('copy').addEventListener('click', () => {
+    const text = '❄️ I scored ' + s.score + ' in Ceylon FC Snowball Penalties. Can you beat me? ' + location.href;
+    const done = () => say('Copied. Paste it in your group chat.');
+    const fail = () => say(text);
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, fail); else fail();
+  });
+  reset();
+  return { root, start(){ if (!raf){ last = performance.now(); raf = requestAnimationFrame(loop); } } };
+}
+function winterMount(){
+  try {
+    const mount = document.getElementById('winterMount');
+    if (!mount) return;
+    if (!winterGame) winterGame = winterCreate();
+    mount.appendChild(winterGame.root);
+    winterGame.start();
+  } catch (e){ /* no canvas in this environment */ }
+}
 /* ================= INIT ================= */
 ensureSite();
 if (migratedNow) save();

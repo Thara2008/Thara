@@ -3435,3 +3435,180 @@ input:focus,select:focus,textarea:focus{ border-color:var(--sun)!important; box-
 .ovr-slot{max-width:130px}
 .ovr-tools .ovr-form input[data-ovr=target]{width:110px}
 
+
+/* =========================================================
+   WINTER WONDERS UPDATE
+   Keep at the end of styles.css. Delete this block to end the season.
+   Ice white / midnight navy / frost blue + falling snow.
+   ========================================================= */
+
+/* ---------- palette ---------- */
+:root{
+  --cream:#EAF4FB; --navy:#0B1E3A; --sun:#38BDF8;
+  --bg:#EAF4FB; --bg2:#D9EAF6;
+  --surface:#F6FBFF; --surface-2:#FFFFFF; --surface-3:#FFFFFF;
+  --card:#F6FBFF; --card2:#FFFFFF;
+  --txt:#0B1E3A; --chalk:#0B1E3A; --ink:#0B1E3A;
+  --dim:#3D5272; --muted:#566B8C;
+  --line:rgba(11,30,58,.18); --line-strong:rgba(11,30,58,.5);
+  --acc:#38BDF8; --acc-rgb:56,189,248;
+  --acc-soft:rgba(56,189,248,.16); --acc-line:rgba(56,189,248,.75);
+  --acc2:#38BDF8; --cyan:#38BDF8; --hero-ice:#0369A1;
+}
+
+/* dark zones keep light text */
+.topbar,.site-nav,.fx-ticker,.fx-band-row.b,.fx-bug,.ga-panel,.ga-nudge,.ga-tip,
+.honour-stat,.fx-shutter-label,.fx-group-head,.ga-fab,.btn.primary,.site-footer{
+  --chalk:#EAF6FF; --txt:#EAF6FF; --dim:#AFC4E0;
+  --line:rgba(234,246,255,.18); --line-strong:rgba(234,246,255,.4);
+  --surface:#12294D; --surface-2:#183461; --surface-3:#1F4076;
+}
+
+body{
+  background:linear-gradient(180deg,#CFE6F7 0,var(--cream) 420px) fixed !important;
+}
+::selection{ background:var(--sun); color:var(--navy); }
+
+/* ---------- falling snow (two depths) ---------- */
+html::before,html::after{
+  content:'' !important; display:block !important;
+  position:fixed; left:0; right:0; top:-600px; bottom:0;
+  pointer-events:none; z-index:250; will-change:transform;
+}
+html::before{
+  background-image:
+    radial-gradient(circle 4px at 40px 60px,#fff 45%,rgba(96,165,220,.55) 70%,transparent),
+    radial-gradient(circle 3px at 210px 190px,#fff 45%,rgba(96,165,220,.55) 70%,transparent),
+    radial-gradient(circle 4px at 130px 340px,#fff 45%,rgba(96,165,220,.55) 70%,transparent),
+    radial-gradient(circle 3px at 270px 470px,#fff 45%,rgba(96,165,220,.55) 70%,transparent);
+  background-size:300px 600px;
+  animation:snow-fall 11s linear infinite;
+}
+html::after{
+  background-image:
+    radial-gradient(circle 2px at 20px 130px,#fff 40%,rgba(96,165,220,.45) 70%,transparent),
+    radial-gradient(circle 2px at 150px 30px,#fff 40%,rgba(96,165,220,.45) 70%,transparent),
+    radial-gradient(circle 2px at 90px 420px,#fff 40%,rgba(96,165,220,.45) 70%,transparent),
+    radial-gradient(circle 2px at 185px 280px,#fff 40%,rgba(96,165,220,.45) 70%,transparent),
+    radial-gradient(circle 2px at 60px 540px,#fff 40%,rgba(96,165,220,.45) 70%,transparent);
+  background-size:200px 600px;
+  animation:snow-fall 19s linear infinite;
+  opacity:.8;
+}
+@keyframes snow-fall{
+  from{ transform:translate3d(0,0,0); }
+  to{ transform:translate3d(0,600px,0); }
+}
+
+/* ---------- icicles under the header ---------- */
+.topbar::after{
+  content:'' !important; display:block !important;
+  position:absolute; left:0; right:0; top:100%; height:18px; pointer-events:none;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='18'%3E%3Cpath d='M0 0H96V2L88 3 84 13 80 3 68 4 64 9 60 3 46 2 41 18 36 3 24 4 20 11 16 3 6 2 0 5Z' fill='%23bfe6fb'/%3E%3C/svg%3E") repeat-x left top;
+  filter:drop-shadow(0 2px 2px rgba(11,30,58,.25));
+}
+
+/* ---------- hero ---------- */
+.hero-title > span:not(.fx-ch),
+.hero-title > span:not(.fx-ch) .fx-ch{
+  color:var(--hero-ice) !important; -webkit-text-fill-color:var(--hero-ice) !important;
+}
+.hero-kicker::after{ content:' \2744  Winter Wonders'; }
+
+/* ---------- frosted cards ---------- */
+.card,.fx-group,.news-card,.player-card,.hall-card{
+  border-top:6px solid var(--sun) !important;
+}
+.card:hover,.fx-group:hover,.news-card:hover{
+  box-shadow:0 0 0 3px rgba(56,189,248,.35),0 14px 30px -12px rgba(11,30,58,.3) !important;
+}
+
+/* ---------- readability on the new colours ---------- */
+.tab-btn,.strip-time,.fixture-vs,.predict-vs,
+.match-row .score-line .vs,.card .leader{ color:var(--hero-ice) !important; }
+.tab-btn.active{ color:var(--navy) !important; }
+.st-group,.q-badge,.news-cat{ color:#075985 !important; }
+.group-pill.active,.announce-label,.player-level,.wizard-steps span.active{
+  color:var(--navy) !important;
+}
+.table thead th{ background:var(--navy) !important; color:#EAF6FF !important; }
+input,textarea,select,.ovr-panel input,.ovr-panel select{ background-color:#fff !important; }
+.site-search input{ background:#12294D !important; }
+.topbar,.site-nav{ background:rgba(11,30,58,.94) !important; }
+
+/* fixed bottom menu on phones: backdrop-filter on the header would trap it */
+@media (max-width:720px){
+  .topbar{ -webkit-backdrop-filter:none; backdrop-filter:none; }
+}
+
+/* ---------- respect reduced motion ---------- */
+@media (prefers-reduced-motion:reduce){
+  html::before,html::after{ display:none !important; }
+}
+@media print{
+  html::before,html::after,.topbar::after{ display:none !important; }
+}
+
+/* ---------- leftover orange accents ---------- */
+.fx-table tbody tr{ background-image:linear-gradient(90deg,rgba(56,189,248,.28),rgba(56,189,248,.04)) !important; }
+.table tbody tr:hover td{ background:rgba(56,189,248,.14) !important; }
+input:focus,select:focus,textarea:focus{ box-shadow:0 0 0 3px rgba(56,189,248,.35) !important; }
+.fx-shutter-label small,.ovr-num,.ovr-next strong{ color:var(--sun) !important; }
+.brand h1,.site-tab,.page-head.fx-band-head h2,.page-head.fx-band-head p,.fx-bug-row strong,.fx-bug-row.win,.fx-tick b,.fx-shutter-label b{ color:#EAF6FF !important; }
+
+/* ================= WINTER WONDERS v2: hero + mini game ================= */
+html::before{ opacity:.7; }
+html::after{ opacity:.55; }
+
+/* night-match hero */
+.home-wrap .home-hero{
+  position:relative; overflow:hidden; border-radius:24px !important;
+  border:1px solid rgba(190,230,251,.35) !important;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 90' preserveAspectRatio='none'%3E%3Cpath d='M0 55C160 10 330 30 500 55S860 95 1010 40C1090 15 1150 25 1200 35V90H0Z' fill='%23EAF4FB'/%3E%3C/svg%3E") left bottom/100% 56px no-repeat,
+    radial-gradient(ellipse 60% 55% at 85% 0%,rgba(56,189,248,.34),transparent 70%),
+    radial-gradient(ellipse 50% 50% at 10% 10%,rgba(45,212,191,.2),transparent 70%),
+    linear-gradient(170deg,#06142B 0%,#0E2C55 62%,#1B4A78 100%) !important;
+  box-shadow:0 30px 60px -30px rgba(11,30,58,.6);
+  padding-bottom:84px !important; margin-top:28px; min-height:0 !important;
+}
+.home-wrap .home-hero::before,.home-wrap .home-hero::after{ content:none !important; }
+.home-hero .hero-title,.home-hero .hero-title .fx-ch{ color:#fff !important; -webkit-text-fill-color:#fff !important; }
+.home-hero .hero-title > span:not(.fx-ch),.home-hero .hero-title > span:not(.fx-ch) .fx-ch{ color:#7DD3FC !important; -webkit-text-fill-color:#7DD3FC !important; }
+.home-hero .hero-tagline,.home-hero p.hero-tagline{ color:#D6E8F8 !important; }
+.home-hero .hero-kicker{ background:rgba(190,230,251,.14) !important; border:1px solid rgba(190,230,251,.4); border-radius:14px; color:#EAF6FF !important; letter-spacing:.12em; }
+.home-hero .btn{ border-color:#EAF6FF !important; color:#EAF6FF !important; background:transparent; }
+.home-hero .btn:hover{ background:#EAF6FF !important; color:#0B1E3A !important; }
+.home-hero .btn.primary{ background:#38BDF8 !important; border-color:#38BDF8 !important; color:#06142B !important; }
+.home-hero .btn.primary:hover{ background:#fff !important; }
+.home-hero .hero-champ{ background:rgba(255,255,255,.08) !important; border-color:rgba(190,230,251,.3) !important; color:#EAF6FF !important; }
+.home-hero .hero-champ *{ color:#EAF6FF !important; }
+
+/* game tab stands out */
+.site-tab[data-val="winter"]:not(.active){ color:#7DD3FC !important; opacity:1; }
+
+/* home promo */
+.winter-promo{
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px;
+  margin:22px 0; padding:22px 26px; border-radius:18px; color:#06142B;
+  background:linear-gradient(115deg,#BAE6FD,#7DD3FC 55%,#38BDF8);
+  box-shadow:0 18px 36px -22px rgba(11,30,58,.55);
+}
+.winter-promo h3{ font-family:var(--display); font-size:clamp(28px,5vw,40px); line-height:1.1; text-transform:uppercase; }
+.winter-promo p{ font-weight:600; }
+.winter-new{ font-size:12px; font-weight:800; letter-spacing:.14em; text-transform:uppercase; }
+.winter-promo .btn{ background:#06142B !important; border-color:#06142B !important; color:#fff !important; padding:12px 24px; }
+
+/* game page */
+.winter-wrap{ max-width:clamp(380px,calc((100vh - 440px) * 1.333),720px); margin-inline:auto; }
+.winter-head{ margin:22px 0 14px; text-align:center; }
+.winter-head h2{ font-family:var(--display); font-size:clamp(32px,7vw,52px); line-height:1.05; text-transform:uppercase; color:#0B1E3A; }
+.winter-head p{ color:#3D5272; }
+.winter-hud{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-bottom:10px; }
+.winter-hud div{ background:#0B1E3A; color:#EAF6FF; border-radius:12px; padding:8px; text-align:center; }
+.winter-hud small{ display:block; font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:#AFC4E0; }
+.winter-hud b{ font-family:var(--display); font-size:30px; line-height:1.1; }
+.winter-game canvas{ display:block; width:100%; height:auto; aspect-ratio:4/3; border-radius:18px; border:2px solid #0B1E3A; cursor:crosshair; touch-action:manipulation; -webkit-user-select:none; user-select:none; }
+.winter-msg{ min-height:3.2em; margin:10px 0; text-align:center; font-weight:700; color:#0B1E3A; }
+.winter-actions{ display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-bottom:28px; }
+.winter-actions [hidden]{ display:none; }
