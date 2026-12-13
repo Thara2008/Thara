@@ -8609,7 +8609,7 @@ if (typeof window !== 'undefined' && window && typeof window.addEventListener ==
 /* ================= WINTER WONDERS: SNOWBALL PENALTIES =================
    The game keeps one DOM node of its own, so live data refreshes that
    re-render the page do not reset a round in progress. */
-const WINTER_BEST_KEY = 'ceylonfc_winter_best_v1';
+const WINTER_BEST_KEY = 'ceylonfc_winter_best_v2';
 const WINTER_MUTE_KEY = 'ceylonfc_winter_mute_v1';
 const WINTER_SHOTS = 10;
 let winterGame = null;
@@ -8617,12 +8617,13 @@ function winterHTML(){
   return `<main class="wrap winter-wrap">
     <div class="winter-head">
       <h2>Snowball Penalties</h2>
-      <p>Swipe to throw. Aim against the wind and beat the snowman.</p>
+      <p>Swipe to throw. Fight the gusts, beat the shot clock and outfox the snowman.</p>
     </div>
     <div id="winterMount"></div>
     <ul class="winter-rules">
-      <li><b>+1</b> Goal</li><li><b>+3</b> Top corner</li><li><b>+2</b> Hit the star</li>
+      <li><b>+1</b> Goal</li><li><b>+3</b> Top corner</li><li><b>+2</b> Moving star</li>
       <li><b>×2</b> 3 goals in a row</li><li><b>×2</b> Golden last ball</li>
+      <li><b>⏱</b> Shot clock</li><li><b>🌬</b> Gusty wind</li><li><b>🧊</b> Ice walls</li><li><b>💪</b> Hit the sweet spot</li>
     </ul>
   </main>`;
 }
@@ -8741,8 +8742,9 @@ function winterCreate(){
   })();
 
   const say = t => { el('msg').textContent = t; };
-  const newStar = () => ({ x: rnd(G.l + 45, G.r - 45), y: rnd(G.t + 35, G.t + 115) });
-  const newWind = () => { const max = s.left > 7 ? 1 : s.left > 3 ? 2 : 3; return Math.round(Math.random() * max * 2) - max; };
+  const newStar = () => { const cx = rnd(G.l + 110, G.r - 110), cy = rnd(G.t + 50, G.t + 105); return { cx, cy, ax: rnd(35, 90), ay: rnd(10, 30), a: rnd(0.9, 1.8), b: rnd(1.2, 2.4), x: cx, y: cy }; };
+  const newWind = () => { const r = WINTER_SHOTS - s.left; s.wBase = (Math.random() < 0.5 ? -1 : 1) * rnd(0.3, 0.8 + r * 0.2); s.gp = rnd(0, 6.28); };
+  const newBlocks = () => { const r = WINTER_SHOTS - s.left, n = r >= 6 ? 2 : r >= 3 ? 1 : 0; s.blocks = Array.from({ length: n }, (_, i) => { const cx = n > 1 ? (i ? 440 : 280) : 360; return { cx, x: cx, amp: rnd(80, 140), sp: rnd(0.7, 1.4) + r * 0.05, ph: rnd(0, 6), w: 76 - r * 2, y: 245 + i * 45, h: 58 }; }); };
   function hud(){
     el('score').textContent = s.score;
     el('streak').textContent = s.streak >= 3 ? '🔥' + s.streak : s.streak;
@@ -8753,10 +8755,10 @@ function winterCreate(){
     }).join('');
   }
   function reset(){
-    s = { score: 0, left: WINTER_SHOTS, streak: 0, log: [], keeper: 360, phase: 0, lift: 0, tilt: 0, mood: 0, ball: null, aim: { x: 215, y: 205 }, star: newStar(), flash: null, wind: 0, shake: 0, cheer: 0, ripple: null, end: 0, swiping: false, keys: false };
-    parts = [];
+    s = { score: 0, left: WINTER_SHOTS, streak: 0, log: [], keeper: 360, phase: 0, lift: 0, tilt: 0, mood: 0, ball: null, aim: { x: 215, y: 205 }, star: newStar(), flash: null, wind: 0, windY: 0, wBase: 0, gp: 0, clk: 7, blocks: [], kx: 360, kt: 0, ks: 200, power: 0, shake: 0, cheer: 0, ripple: null, end: 0, swiping: false, keys: false };
+    parts = []; newWind();
     el('copy').hidden = true;
-    say('Swipe up towards the goal to throw your first snowball.');
+    say('Swipe up to throw. Not too soft, not too hot, and watch the wind and the clock.');
     hud();
   }
   function burst(x, y, n, colors, speed){
@@ -8765,26 +8767,30 @@ function winterCreate(){
       parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, r: rnd(2, 6), life: rnd(0.6, 1.3), c: colors[Math.floor(rnd(0, colors.length))] });
     }
   }
-  function shoot(x, y){
+  function shoot(x, y, pw, weak){
     if (s.ball || s.left <= 0) return;
-    const gold = s.left === 1;
+    const gold = s.left === 1, round = WINTER_SHOTS - s.left;
+    const p = weak ? 0.1 : (pw == null ? 0.45 : pw), spray = p > 0.7 ? (p - 0.7) / 0.3 * 70 : 0;
     s.left--; s.mood = 0;
-    s.ball = { x: x + s.wind * 24, y, t: 0, gold, spin: 0 };
+    const tx = x + rnd(-spray, spray), ty = y + rnd(-spray, spray) * 0.7;
+    s.ball = { x: tx, y: ty, dx: 0, dy: 0, t: 0, age: 0, T: 0.88 - 0.5 * p, gold, spin: 0, react: Math.max(0.04, 0.17 - round * 0.012), read: tx + rnd(-1, 1) * Math.max(22, 95 - round * 7) };
     sfx.throw();
   }
   function finishShot(){
-    const { x, y, gold } = s.ball, k = s.keeper, up = s.lift;
+    const gold = s.ball.gold, x = s.ball.x + s.ball.dx, y = s.ball.y + s.ball.dy, k = s.keeper, up = s.lift;
     const hit = (cx, cy, r) => Math.hypot(x - cx, y - cy) < r + 11;
-    const inside = x > G.l + 10 && x < G.r - 10 && y > G.t + 10 && y < G.b;
+    const inside = x > G.l + 16 && x < G.r - 16 && y > G.t + 16 && y < G.b;
     const saved = inside && (hit(k, 337 - up, 48) || hit(k, 268 - up, 36) || hit(k, 216 - up, 27) || (Math.abs(x - k) < 82 && Math.abs(y - (265 - up)) < 20));
+    const blocked = inside && !saved && s.blocks.some(bk => Math.abs(x - bk.x) < bk.w / 2 + 8 && y > bk.y - 8 && y < bk.y + bk.h + 8);
     const post = !inside && x > G.l - 14 && x < G.r + 14 && y > G.t - 14;
     let text, label, points = 0;
     if (!inside){ text = post ? 'Off the post!' : 'Wide! That one went into the night.'; label = post ? 'POST!' : 'WIDE!'; s.streak = 0; sfx.miss(); }
     else if (saved){ text = 'Saved by the snowman!'; label = 'SAVED!'; s.streak = 0; s.mood = 1; sfx.save(); }
+    else if (blocked){ text = 'Smashed into an ice wall!'; label = 'BLOCKED!'; s.streak = 0; sfx.save(); }
     else {
       const corner = (x < 200 || x > 520) && y < 230;
       s.streak++; points = corner ? 3 : 1; label = corner ? 'TOP CORNER!' : 'GOAL!';
-      const star = Math.hypot(x - s.star.x, y - s.star.y) < 34;
+      const star = Math.hypot(x - s.star.x, y - s.star.y) < 30;
       if (star){ points += 2; burst(s.star.x, s.star.y, 24, ['#FFD45C', '#FFF4C2'], 260); s.star = newStar(); }
       const mult = (s.streak >= 3 ? 2 : 1) * (gold ? 2 : 1);
       points *= mult;
@@ -8799,12 +8805,12 @@ function winterCreate(){
     s.flash = { text: label, sub: points ? '+' + points : '', good: !!points, t: 1.2, age: 0 };
     s.ball = null;
     if (s.left > 0){
-      s.wind = newWind();
+      newWind(); newBlocks(); s.clk = Math.max(3.5, 7 - (WINTER_SHOTS - s.left) * 0.35);
       say(text + (s.left === 1 ? ' Golden snowball next: double points!' : s.streak === 2 ? ' One more goal for a double streak!' : ''));
     } else {
       const best = winterStore(WINTER_BEST_KEY);
       s.record = s.score > best; if (s.record) winterStore(WINTER_BEST_KEY, s.score);
-      s.rank = s.score >= 30 ? 'ICE LEGEND' : s.score >= 18 ? 'FROST STRIKER' : s.score >= 8 ? 'SNOW PRO' : 'SNOW ROOKIE';
+      s.rank = s.score >= 26 ? 'ICE LEGEND' : s.score >= 15 ? 'FROST STRIKER' : s.score >= 7 ? 'SNOW PRO' : 'SNOW ROOKIE';
       say(text + ' Full time: you scored ' + s.score + (s.record ? '. New personal best!' : '.') + ' Press Restart to play again.');
       el('copy').hidden = false;
     }
@@ -8813,19 +8819,28 @@ function winterCreate(){
   function step(dt){
     clock += dt;
     const round = WINTER_SHOTS - s.left;
+    s.wind = s.wBase + (Math.sin(clock * 1.7 + s.gp) * 0.6 + Math.sin(clock * 4.3 + s.gp * 2) * 0.4) * (0.4 + round * 0.12);
+    s.windY = Math.sin(clock * 1.1 + s.gp * 3) * Math.min(1, 0.25 + round * 0.1);
+    s.star.x = s.star.cx + Math.sin(clock * s.star.a) * s.star.ax; s.star.y = s.star.cy + Math.sin(clock * s.star.b + 1) * s.star.ay;
+    s.blocks.forEach(bk => { bk.x = bk.cx + Math.sin(clock * bk.sp + bk.ph) * bk.amp; });
     if (s.ball){
-      const reach = (205 + round * 20) * dt, d = s.ball.x - s.keeper;
-      const move = Math.max(-reach, Math.min(reach, d));
-      s.keeper += move;
-      const jump = Math.max(0, Math.min(75, 240 - s.ball.y));
+      const b = s.ball, d = b.read - s.keeper, reach = (230 + round * 22) * dt;
+      let move = 0;
+      b.age += dt;
+      if (b.age > b.react){ move = Math.max(-reach, Math.min(reach, d)); s.keeper += move; }
+      const jump = Math.max(0, Math.min(75, 240 - (b.y + b.dy)));
       s.lift += Math.min(jump - s.lift, (90 + round * 8) * dt);
       s.tilt += (Math.sign(move) * Math.min(1, Math.abs(d) / 90) * 0.28 - s.tilt) * Math.min(1, dt * 9);
-      s.ball.t += dt / 0.6; s.ball.spin += dt * 14;
-      if (s.ball.t >= 1) finishShot();
+      b.dx += s.wind * 55 * dt; b.dy -= s.windY * 70 * dt;
+      b.t += dt / b.T; b.spin += dt * 14;
+      if (b.t >= 1) finishShot();
     } else {
-      s.phase += dt * (1.3 + round * 0.16);
-      s.keeper += (360 + Math.sin(s.phase) * 185 - s.keeper) * Math.min(1, dt * 7);
+      let goal = s.kx, sp = s.ks;
+      if (s.swiping){ goal = 360 + (s.aim.x - 360) * (0.25 + round * 0.04); sp = 240 + round * 14; }
+      else if ((s.kt -= dt) <= 0){ s.kt = rnd(0.35, 1.0); s.kx = rnd(190, 530); s.ks = rnd(130, 260) + round * 14; if (Math.random() < 0.25) s.kx = 360 + (Math.random() < 0.5 ? -1 : 1) * rnd(110, 170); }
+      s.keeper += Math.max(-sp * dt, Math.min(sp * dt, goal - s.keeper));
       s.lift -= s.lift * Math.min(1, dt * 8); s.tilt -= s.tilt * Math.min(1, dt * 8);
+      if (s.left > 0 && (s.clk -= dt) <= 0){ say('Too slow! The snowball slipped out of your hand.'); shoot(360 + rnd(-60, 60), 340, 0, true); }
     }
     if (s.flash){ s.flash.age += dt; if ((s.flash.t -= dt) <= 0) s.flash = null; }
     if (s.ripple && (s.ripple.t += dt) > 1) s.ripple = null;
@@ -8902,10 +8917,15 @@ function winterCreate(){
     g.save(); g.translate(st.x, st.y); g.rotate(Math.sin(clock * 1.5) * 0.4); g.scale(pulse, pulse); g.beginPath();
     for (let i = 0; i < 10; i++){ const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 9 : 21; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
     g.shadowColor = '#FFD45C'; g.shadowBlur = 24; g.fillStyle = '#FFD45C'; g.fill(); g.restore();
+    s.blocks.forEach(bk => {
+      const f = g.createLinearGradient(0, bk.y, 0, bk.y + bk.h); f.addColorStop(0, '#E6F6FF'); f.addColorStop(1, '#6FB4DE');
+      g.shadowColor = '#7DD3FC'; g.shadowBlur = 12; g.fillStyle = f; g.fillRect(bk.x - bk.w / 2, bk.y, bk.w, bk.h); g.shadowBlur = 0;
+      g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(bk.x - bk.w / 2 + 6, bk.y + 6, bk.w * 0.35, 5);
+    });
     snowman();
     const fire = s.streak >= 3;
     if (s.ball){
-      const b = s.ball, at = t => [360 + (b.x - 360) * t, 497 + (b.y - 497) * t - Math.sin(t * Math.PI) * 45, 26 - 13 * t];
+      const b = s.ball, at = t => [360 + (b.x - 360) * t + b.dx, 497 + (b.y - 497) * t - Math.sin(t * Math.PI) * 45 + b.dy, 26 - 13 * t];
       for (let i = 8; i > 0; i--){
         const t = b.t - i * 0.035; if (t < 0) continue;
         const [tx, ty, tr] = at(t);
@@ -8922,6 +8942,11 @@ function winterCreate(){
           const t = i * 0.07;
           disc(360 + (a.x - 360) * t, 497 + (a.y - 497) * t - Math.sin(t * Math.PI) * 45, 6 - i * 0.4, gold ? 'rgba(255,212,92,.95)' : 'rgba(21,101,160,.9)');
         }
+        const P = s.power;
+        g.fillStyle = 'rgba(6,20,43,.7)'; g.fillRect(430, 420, 14, 80);
+        [[0, 0.25, '#7C93B8'], [0.25, 0.7, '#4ADE80'], [0.7, 1, '#F87171']].forEach(([z0, z1, zc]) => { g.globalAlpha = 0.4; g.fillStyle = zc; g.fillRect(430, 500 - z1 * 80, 14, (z1 - z0) * 80); g.globalAlpha = 1; });
+        g.fillStyle = '#fff'; g.fillRect(426, 498 - P * 80, 22, 4);
+        words(P < 0.25 ? 'SOFT' : P > 0.7 ? 'HOT' : 'SWEET', 490, 462, 20, P < 0.25 ? '#AFC4E0' : P > 0.7 ? '#F87171' : '#4ADE80');
       } else if (s.keys){
         const a = s.aim;
         g.strokeStyle = '#38BDF8'; g.lineWidth = 3.5; g.beginPath(); g.arc(a.x, a.y, 17, 0, 7); g.stroke();
@@ -8936,8 +8961,10 @@ function winterCreate(){
     g.globalAlpha = 1;
     flakes.forEach(f => disc(f.x, f.y, f.r, 'rgba(255,255,255,.7)'));
     if (s.left > 0 || s.ball){
-      const n = Math.abs(s.wind);
-      words(n ? (s.wind < 0 ? '◀'.repeat(n) + '  WIND' : 'WIND  ' + '▶'.repeat(n)) : 'NO WIND', 605, 515, 25, '#EAF6FF');
+      const n = Math.abs(s.wind), na = Math.round(n * 1.2);
+      words(n < 0.35 ? 'CALM' : (s.wind < 0 ? '◀'.repeat(na) + '  WIND' : 'WIND  ' + '▶'.repeat(na)) + (Math.abs(s.windY) > 0.45 ? (s.windY > 0 ? ' ▲' : ' ▼') : ''), 585, 515, 25, n > 3 ? '#FFD45C' : '#EAF6FF');
+      line(676, 462, 676, 500, '#7C93B8', 3); line(676, 466, 676 + Math.max(-1, Math.min(1, s.wind / 3)) * 32, 472 + Math.abs(s.wind) * 1.5, '#E5484D', 7);
+      if (!s.ball && s.left > 0){ const f = Math.max(0, s.clk / Math.max(3.5, 7 - (WINTER_SHOTS - s.left) * 0.35)); g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(250, 520, 220, 8); g.fillStyle = f < 0.3 ? '#F87171' : '#7DD3FC'; g.fillRect(250, 520, 220 * f, 8); }
       words(s.left === 1 && !s.ball ? 'GOLDEN BALL ×2' : 'SHOT ' + Math.min(WINTER_SHOTS, WINTER_SHOTS - s.left + (s.ball ? 0 : 1)) + ' / ' + WINTER_SHOTS, 115, 515, 25, s.left === 1 && !s.ball ? '#FFD45C' : '#EAF6FF');
     }
     if (s.flash){
@@ -8971,23 +8998,24 @@ function winterCreate(){
      Works with a finger or a mouse drag. A plain tap does nothing. */
   let drag = null;
   const target = p => ({ x: 360 + (p.x - drag.x) * 2, y: 497 + (p.y - drag.y) * 2 });
+  const swipePower = p => Math.max(0, Math.min(1, (Math.hypot(p.x - drag.x, p.y - drag.y) / Math.max(0.08, (performance.now() - drag.t0) / 1000) - 200) / 900));
   const endDrag = () => { drag = null; s.swiping = false; };
   cv.addEventListener('pointerdown', e => {
     if (drag || s.ball || s.left <= 0 || e.button > 0) return;
     wake();
-    drag = Object.assign(point(e), { id: e.pointerId });
+    drag = Object.assign(point(e), { id: e.pointerId, t0: performance.now() });
     try { cv.setPointerCapture(e.pointerId); } catch (err){ /* older browsers */ }
   });
   cv.addEventListener('pointermove', e => {
     if (!drag || e.pointerId !== drag.id) return;
     const p = point(e);
     s.swiping = drag.y - p.y > 25;
-    if (s.swiping) s.aim = target(p);
+    if (s.swiping){ s.aim = target(p); s.power = swipePower(p); }
   });
   cv.addEventListener('pointerup', e => {
     if (!drag || e.pointerId !== drag.id) return;
     const p = point(e);
-    if (drag.y - p.y >= 45){ const t = target(p); s.aim = t; shoot(t.x, t.y); }
+    if (drag.y - p.y >= 45){ const t = target(p); s.aim = t; shoot(t.x, t.y, swipePower(p)); }
     else if (s.left > 0) say('Swipe upwards to throw.');
     endDrag();
   });
